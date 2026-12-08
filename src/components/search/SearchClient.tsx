@@ -128,7 +128,7 @@ export default function SearchClient({
             Recherche
           </p>
           <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 'clamp(32px,7vw,62px)', lineHeight: 1, letterSpacing: '-.03em', marginBottom: 18 }}>
-            Trouver une piece
+            Trouver une pièce
           </h1>
 
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 18 }}>

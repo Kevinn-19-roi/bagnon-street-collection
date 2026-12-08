@@ -7,19 +7,20 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint . --max-warnings=0",
-    "type-check": "tsc --noEmit --incremental false"
+    "type-check": "tsc --noEmit --incremental false",
+    "test": "node --experimental-strip-types --test tests/*.test.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.6.1",
     "@supabase/supabase-js": "^2.49.0",
     "bcryptjs": "^2.4.3",
-    "next": "^15.5.20",
+    "next": "15.5.29",
     "react": "19.1.0",
     "react-dom": "19.1.0",
     "resend": "^6.20.0",
-    "sharp": "0.35.3",
+    "sharp": "0.35.6",
     "slugify": "^1.6.6",
-    "zod": "^3.23.0",
+    "zod": "4.6.7",
     "zustand": "5.0.3"
   },
   "devDependencies": {
@@ -28,11 +29,11 @@
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "eslint": "^9.0.0",
-    "eslint-config-next": "^15.5.20",
+    "eslint-config-next": "15.5.29",
     "typescript": "^5.7.0"
   },
   "overrides": {
     "postcss": "^8.5.10",
-    "sharp": "0.35.3"
+    "sharp": "0.35.6"
   }
 }

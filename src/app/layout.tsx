@@ -2,14 +2,13 @@ import type { Metadata } from 'next'
 import '@/styles/globals.css'
 
 const siteUrl = 'https://bagnon-street.com'
-const defaultDescription = 'Streetwear ne a Abidjan. Identite, mouvement et pieces Bagnon Street Collection disponibles en Cote d Ivoire.'
+const defaultDescription = 'Streetwear né à Abidjan. Identité, mouvement et pièces Bagnon Street Collection disponibles en Côte d’Ivoire.'
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   applicationName: 'Bagnon Street Collection',
   title: { default: 'Bagnon Street Collection', template: '%s | BSC' },
   description: defaultDescription,
-  alternates: { canonical: '/' },
   icons: {
     icon: '/brand/logo-round.jpg',
     apple: '/brand/logo-round.jpg',
@@ -40,7 +39,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="fr" data-theme="light" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{
-          __html: `(function(){var t=localStorage.getItem('bsc-theme')||'light';document.documentElement.setAttribute('data-theme',t);})();`
+          __html: `(function(){try{var t=localStorage.getItem('bsc-theme')||'light';document.documentElement.setAttribute('data-theme',t==='dark'?'dark':'light');}catch{}})();`
         }} />
       </head>
       <body>{children}</body>

@@ -46,7 +46,7 @@ export default function RelatedProductCard({ product }: RelatedProductCardProps)
         <h3 style={{ fontFamily: 'var(--font-display)', fontSize: 13, fontWeight: 700, lineHeight: 1.35, marginBottom: 7 }}>{product.name}</h3>
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
           <span style={{ fontFamily: 'var(--font-display)', fontSize: 14, fontWeight: 700 }}>{product.price.toLocaleString('fr-FR')} F</span>
-          {product.old_price && <span style={{ fontSize: 10, color: 'var(--text3)', textDecoration: 'line-through' }}>{product.old_price.toLocaleString('fr-FR')} F</span>}
+          {product.old_price != null && product.old_price > product.price && <span style={{ fontSize: 10, color: 'var(--text3)', textDecoration: 'line-through' }}>{product.old_price.toLocaleString('fr-FR')} F</span>}
         </div>
       </div>
     </Link>

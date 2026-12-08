@@ -1,4 +1,4 @@
-﻿'use client'
+'use client'
 
 import Image from 'next/image'
 import Link from 'next/link'
@@ -12,7 +12,6 @@ import {
   resolveDeliverySelection,
   resolveShippingCost,
 } from '@/lib/shipping'
-import type { PaymentMethod } from '@/types/database'
 import type { DeliveryZone } from '@/lib/shipping'
 
 type CheckoutPrefill = {
@@ -29,6 +28,7 @@ type CheckoutClientProps = {
   deliveryZones: DeliveryZone[]
   outsideAbidjanShippingCost: number
   freeShippingFrom: number
+  shippingAvailable: boolean
 }
 
 function formatPrice(value: number) {
@@ -39,27 +39,31 @@ function splitVariant(size?: string, color?: string) {
   return [size ? `Taille ${size}` : null, color || null].filter(Boolean).join(' · ')
 }
 
-export default function CheckoutClient({ prefill, deliveryZones, outsideAbidjanShippingCost, freeShippingFrom }: CheckoutClientProps) {
+export default function CheckoutClient({ prefill, deliveryZones, outsideAbidjanShippingCost, freeShippingFrom, shippingAvailable }: CheckoutClientProps) {
   const router = useRouter()
   const { items, total, clearCart, updateOptions } = useCart()
   const initialLocalZone = findDeliveryZone(deliveryZones, prefill.city)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('wave')
+  const submittingRef = useRef(false)
+  const [serverQuote, setServerQuote] = useState<{ fingerprint:string; subtotal:number; shipping:number; total:number } | null>(null)
   const [deliveryArea, setDeliveryArea] = useState(initialLocalZone?.id || (prefill.city ? OUTSIDE_ABIDJAN_DELIVERY_VALUE : ''))
   const [outsideCity, setOutsideCity] = useState(initialLocalZone ? '' : prefill.city)
   const formRef = useRef<HTMLFormElement>(null)
   const errorRef = useRef<HTMLParagraphElement>(null)
-  const subtotal = total()
+  const cartSubtotal = total()
+  const fingerprint = JSON.stringify([items.map(item => [item.id, item.quantity]), deliveryArea, outsideCity.trim()])
+  const confirmedQuote = serverQuote?.fingerprint === fingerprint ? serverQuote : null
+  const subtotal = confirmedQuote?.subtotal ?? cartSubtotal
   const deliverySelection = resolveDeliverySelection({
     zones: deliveryZones,
     deliveryArea,
     outsideCity,
     outsideShippingCost: outsideAbidjanShippingCost,
   })
-  const effectiveShipping = deliveryArea
+  const effectiveShipping = confirmedQuote?.shipping ?? (deliveryArea
     ? resolveShippingCost({ subtotal, freeShippingFrom, zones: deliveryZones, deliveryArea, outsideCity, outsideShippingCost: outsideAbidjanShippingCost })
-    : (freeShippingFrom > 0 && subtotal >= freeShippingFrom ? 0 : outsideAbidjanShippingCost)
+    : (freeShippingFrom > 0 && subtotal >= freeShippingFrom ? 0 : outsideAbidjanShippingCost))
   const grandTotal = subtotal + effectiveShipping
   const deliveryCity = deliverySelection.destination
 
@@ -88,7 +92,7 @@ export default function CheckoutClient({ prefill, deliveryZones, outsideAbidjanS
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (submitting) return
+    if (submittingRef.current || !shippingAvailable) return
 
     if (items.length === 0) {
       router.push('/panier')
@@ -102,10 +106,13 @@ export default function CheckoutClient({ prefill, deliveryZones, outsideAbidjanS
       return
     }
 
+    submittingRef.current = true
     setSubmitting(true)
     setError('')
 
     const formData = new FormData(event.currentTarget)
+    let didPlaceOrder = false
+    try {
     const result = await createCheckoutOrder({
       firstName: String(formData.get('firstName') || ''),
       lastName: String(formData.get('lastName') || ''),
@@ -117,27 +124,34 @@ export default function CheckoutClient({ prefill, deliveryZones, outsideAbidjanS
       address: String(formData.get('address') || ''),
       deliveryLandmark: String(formData.get('deliveryLandmark') || ''),
       notes: String(formData.get('notes') || ''),
-      paymentMethod,
+      paymentMethod: 'wave',
+      expectedTotal: grandTotal,
       items: checkoutItems,
     })
 
-    if (!result.success || !result.orderNumber) {
+    if (!result.success || !result.trackingPath) {
       setError(result.message)
-      setSubmitting(false)
+      if (result.quote) setServerQuote({ fingerprint, ...result.quote })
       return
     }
 
+    didPlaceOrder = true
     clearCart()
-    router.push(`/commande/${result.orderNumber}`)
+    router.push(result.trackingPath)
+    } catch {
+      setError('La confirmation n’a pas abouti. Si tu as reçu un e-mail de commande, utilise son lien avant de réessayer.')
+    } finally {
+      if (!didPlaceOrder) { submittingRef.current = false; setSubmitting(false) }
+    }
   }
 
   if (items.length === 0) {
     return (
       <section style={{ minHeight: '58vh', display: 'grid', placeItems: 'center', padding: '64px var(--px)', textAlign: 'center' }}>
         <div style={{ maxWidth: 430 }}>
-          <p style={{ fontFamily: 'var(--font-display)', fontSize: 10, fontWeight: 700, letterSpacing: '.28em', textTransform: 'uppercase', color: 'var(--red)', marginBottom: 12 }}>Checkout</p>
+          <p style={{ fontFamily: 'var(--font-display)', fontSize: 10, fontWeight: 700, letterSpacing: '.28em', textTransform: 'uppercase', color: 'var(--red)', marginBottom: 12 }}>Commande</p>
           <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 'clamp(30px,7vw,50px)', lineHeight: 1, marginBottom: 14 }}>Ton panier est vide</h1>
-          <p style={{ color: 'var(--text2)', fontSize: 14, lineHeight: 1.7, marginBottom: 24 }}>Ajoute une piece avant de passer commande.</p>
+          <p style={{ color: 'var(--text2)', fontSize: 14, lineHeight: 1.7, marginBottom: 24 }}>Ajoute une pièce avant de passer commande.</p>
           <Link href="/panier" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: 'var(--btn)', color: 'var(--btn-t)', borderRadius: 3, padding: '13px 22px', fontFamily: 'var(--font-display)', fontSize: 12, fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase' }}>Retour au panier</Link>
         </div>
       </section>
@@ -149,7 +163,7 @@ export default function CheckoutClient({ prefill, deliveryZones, outsideAbidjanS
       <div className="checkout-grid" style={{ maxWidth: 1240, margin: '0 auto', display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(300px,390px)', gap: 'clamp(22px,4vw,42px)', alignItems: 'start' }}>
         <div style={{ display: 'grid', gap: 18 }}>
           <div>
-            <p style={{ fontFamily: 'var(--font-display)', fontSize: 10, fontWeight: 700, letterSpacing: '.28em', textTransform: 'uppercase', color: 'var(--red)', marginBottom: 8 }}>Checkout</p>
+            <p style={{ fontFamily: 'var(--font-display)', fontSize: 10, fontWeight: 700, letterSpacing: '.28em', textTransform: 'uppercase', color: 'var(--red)', marginBottom: 8 }}>Commande</p>
             <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 'clamp(30px,6vw,56px)', lineHeight: 1, letterSpacing: '-.03em' }}>Informations de livraison</h1>
           </div>
 
@@ -159,9 +173,9 @@ export default function CheckoutClient({ prefill, deliveryZones, outsideAbidjanS
 
           <div className="checkout-form-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             {[
-              ['firstName', 'Prenom', prefill.firstName, 'text', true],
+              ['firstName', 'Prénom', prefill.firstName, 'text', true],
               ['lastName', 'Nom', prefill.lastName, 'text', true],
-              ['phone', 'Telephone', prefill.phone, 'tel', true],
+              ['phone', 'Téléphone', prefill.phone, 'tel', true],
               ['email', 'Email', prefill.email, 'email', false],
               ['address', 'Adresse', prefill.address, 'text', true],
             ].map(([name, label, value, type, required]) => (
@@ -175,7 +189,7 @@ export default function CheckoutClient({ prefill, deliveryZones, outsideAbidjanS
           <section style={{ background: 'var(--bg2)', border: '1px solid var(--border)', borderRadius: 6, padding: 16, display: 'grid', gap: 12 }}>
             <div>
               <p style={{ fontFamily: 'var(--font-display)', fontSize: 11, fontWeight: 700, letterSpacing: '.16em', textTransform: 'uppercase', marginBottom: 6 }}>Zone de livraison</p>
-              <p style={{ color: 'var(--text3)', fontSize: 12, lineHeight: 1.6, margin: 0 }}>Les zones locales ont un tarif specifique. Le reste passe en expedition hors Abidjan et alentours.</p>
+              <p style={{ color: 'var(--text3)', fontSize: 12, lineHeight: 1.6, margin: 0 }}>Les zones locales ont un tarif spécifique. Le reste passe en expedition hors Abidjan et alentours.</p>
             </div>
 
             <label style={{ display: 'grid', gap: 7, fontSize: 12, color: 'var(--text2)' }}>
@@ -218,13 +232,13 @@ export default function CheckoutClient({ prefill, deliveryZones, outsideAbidjanS
             {deliveryArea && (
               <p style={{ margin: 0, color: 'var(--text2)', fontSize: 12, lineHeight: 1.6 }}>
                 Livraison : <strong style={{ color: 'var(--text)' }}>{effectiveShipping === 0 ? 'Offerte' : formatPrice(effectiveShipping)}</strong>
-                {deliverySelection.type === 'outside' ? ' - Expedition hors Abidjan et alentours' : ` - ${deliverySelection.label}`}
+                {deliverySelection.type === 'outside' ? ' - Expédition hors Abidjan et alentours' : ` - ${deliverySelection.label}`}
               </p>
             )}
           </section>
 
           <label style={{ display: 'grid', gap: 7, fontSize: 12, color: 'var(--text2)' }}>
-            <span style={{ fontFamily: 'var(--font-display)', fontSize: 10, fontWeight: 700, letterSpacing: '.16em', textTransform: 'uppercase' }}>Repere de livraison</span>
+            <span style={{ fontFamily: 'var(--font-display)', fontSize: 10, fontWeight: 700, letterSpacing: '.16em', textTransform: 'uppercase' }}>Repère de livraison</span>
             <input name="deliveryLandmark" type="text" placeholder="Ex : pres de la pharmacie, immeuble bleu..." style={{ width: '100%', background: 'var(--bg2)', border: '1px solid var(--border)', borderRadius: 4, padding: '12px 13px', color: 'var(--text)', outline: 'none', fontSize: 14 }} />
           </label>
 
@@ -234,27 +248,16 @@ export default function CheckoutClient({ prefill, deliveryZones, outsideAbidjanS
           </label>
 
           <div style={{ background: 'var(--bg2)', border: '1px solid var(--border)', borderRadius: 6, padding: 16 }}>
-            <p style={{ fontFamily: 'var(--font-display)', fontSize: 11, fontWeight: 700, letterSpacing: '.16em', textTransform: 'uppercase', marginBottom: 12 }}>Paiement souhaite</p>
-            <div style={{ display: 'grid', gap: 8 }}>
-              {[
-                ['wave', 'Wave'],
-                ['orange_money', 'Orange Money'],
-                ['cash', 'Paiement a la livraison'],
-              ].map(([value, label]) => (
-                <label key={value} style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'var(--text2)', fontSize: 13 }}>
-                  <input type="radio" name="paymentMethod" value={value} checked={paymentMethod === value} onChange={() => setPaymentMethod(value as PaymentMethod)} />
-                  {label}
-                </label>
-              ))}
-            </div>
-            <p style={{ color: 'var(--text3)', fontSize: 11, lineHeight: 1.6, marginTop: 10 }}>Wave ouvre un lien Business apres creation de commande. Orange Money reste en preparation et ne confirme aucun paiement automatiquement.</p>
+            <h2 style={{ fontSize: 14, marginBottom: 8 }}>Paiement avec Wave</h2>
+            <p style={{ color: 'var(--text2)', fontSize: 13, lineHeight: 1.6 }}>Le lien Wave s’affiche après l’enregistrement de la commande. Bagnon Street vérifie ensuite le paiement manuellement.</p>
           </div>
+          {!shippingAvailable ? <p role="alert">Les tarifs de livraison sont momentanément indisponibles. Ton panier est conservé.</p> : null}
 
           <Link href="/panier" style={{ width: 'fit-content', color: 'var(--text2)', fontFamily: 'var(--font-display)', fontSize: 11, fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase' }}>Retour au panier</Link>
         </div>
 
         <aside style={{ background: 'var(--bg2)', border: '1px solid var(--border)', borderRadius: 6, padding: 18, position: 'sticky', top: 82 }}>
-          <p style={{ fontFamily: 'var(--font-display)', fontSize: 11, fontWeight: 700, letterSpacing: '.18em', textTransform: 'uppercase', color: 'var(--text2)', marginBottom: 16 }}>Resume commande</p>
+          <p style={{ fontFamily: 'var(--font-display)', fontSize: 11, fontWeight: 700, letterSpacing: '.18em', textTransform: 'uppercase', color: 'var(--text2)', marginBottom: 16 }}>Récapitulatif</p>
           <div style={{ display: 'grid', gap: 12, marginBottom: 16 }}>
             {items.map(item => {
               const sizeOptions = item.product.sizes || []
@@ -322,7 +325,7 @@ export default function CheckoutClient({ prefill, deliveryZones, outsideAbidjanS
             </div>
           </div>
 
-          <button disabled={submitting} type="submit" style={{ width: '100%', background: submitting ? 'var(--bg3)' : 'var(--btn)', color: submitting ? 'var(--text3)' : 'var(--btn-t)', borderRadius: 3, padding: '14px', fontFamily: 'var(--font-display)', fontSize: 12, fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase', cursor: submitting ? 'wait' : 'pointer' }}>
+          <button disabled={submitting || !shippingAvailable || !deliveryArea} type="submit" style={{ width: '100%', background: submitting ? 'var(--bg3)' : 'var(--btn)', color: submitting ? 'var(--text3)' : 'var(--btn-t)', borderRadius: 3, padding: '14px', fontFamily: 'var(--font-display)', fontSize: 12, fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase', cursor: submitting ? 'wait' : 'pointer' }}>
             {submitting ? 'Creation en cours...' : 'Confirmer la commande'}
           </button>
         </aside>

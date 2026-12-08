@@ -5,13 +5,14 @@ import { unstable_cache } from 'next/cache'
 import { getActiveGalleryItems, getActiveVideoItems } from '@/lib/database/media'
 
 export const dynamic = 'force-dynamic'
+export const metadata = { alternates: { canonical: '/' } }
 
 const getHomeProducts = unstable_cache(async () => {
   const adminClient = createAdminClient()
 
   const { data } = await adminClient
     .from('products')
-    .select('id, slug, name, description, short_description, price, old_price, stock, featured, new_arrival, on_sale, active, category_id, images:product_images(image_url, display_order), category:categories(name, slug)')
+    .select('id, slug, name, description, short_description, price, old_price, stock, featured, new_arrival, on_sale, active, category_id, images:product_images(image_url, display_order), sizes:product_sizes(size,stock), colors:product_colors(color_name,stock), category:categories(name, slug)')
     .eq('active', true)
     .order('created_at', { ascending: false })
     .limit(18)
@@ -22,7 +23,7 @@ const getHomeProducts = unstable_cache(async () => {
       images: (p.images || []).sort((a: any, b: any) => a.display_order - b.display_order).map((img: any) => img.image_url),
       inStock: (p.stock || 0) > 0,
       isNew: p.new_arrival,
-      compareAt: p.old_price,
+      compareAt: p.old_price > p.price ? p.old_price : null,
       discount: p.old_price ? Math.round((1 - p.price / p.old_price) * 100) : 0,
       tags: [],
     }))
@@ -55,7 +56,7 @@ async function getCurrentUser() {
     const { data: customer } = user.email
       ? await adminClient
         .from('customers')
-        .select('id, fullname, phone, email, address, city, country')
+        .select('fullname, email')
         .eq('email', user.email)
         .order('created_at', { ascending: false })
         .limit(1)
@@ -75,7 +76,6 @@ async function getCurrentUser() {
       fullname,
       role: admin?.role || 'client',
       isAdmin: Boolean(admin),
-      profile: customer || null,
     }
   } catch {
     return null

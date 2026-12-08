@@ -81,7 +81,7 @@ export default function FavoritesClient({ products }: FavoritesClientProps) {
                   </Link>
                   <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
                     <span style={{ fontFamily: 'var(--font-display)', fontSize: 15, fontWeight: 700 }}>{product.price.toLocaleString('fr-FR')} F</span>
-                    {product.old_price && <span style={{ fontSize: 10, color: 'var(--text3)', textDecoration: 'line-through' }}>{product.old_price.toLocaleString('fr-FR')} F</span>}
+                    {product.old_price != null && product.old_price > product.price && <span style={{ fontSize: 10, color: 'var(--text3)', textDecoration: 'line-through' }}>{product.old_price.toLocaleString('fr-FR')} F</span>}
                   </div>
                 </div>
               </article>

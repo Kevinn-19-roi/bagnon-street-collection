@@ -16,7 +16,7 @@ type SitemapRecord = {
 function entry(url: string, lastModified?: string | null, priority = 0.7): MetadataRoute.Sitemap[number] {
   return {
     url,
-    lastModified: lastModified ? new Date(lastModified) : new Date(),
+    lastModified: lastModified ? new Date(lastModified) : undefined,
     changeFrequency: 'weekly',
     priority,
   }
@@ -25,6 +25,7 @@ function entry(url: string, lastModified?: string | null, priority = 0.7): Metad
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const routes: MetadataRoute.Sitemap = [
     entry(SITE_URL, null, 1),
+    entry(`${SITE_URL}/boutique`, null, 0.95),
   ]
 
   try {

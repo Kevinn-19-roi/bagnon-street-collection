@@ -33,7 +33,7 @@ function deliveryPlace(order: Awaited<ReturnType<typeof getCustomerOrderByNumber
 export default async function CustomerOrderDetailPage({ params }: CustomerOrderDetailProps) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user?.email) redirect('/connexion?redirect=/commandes')
+  if (!user?.email || !user.email_confirmed_at) redirect('/connexion?redirect=/commandes')
 
   const { reference } = await params
   const order = await getCustomerOrderByNumberAndEmail(reference, user.email)

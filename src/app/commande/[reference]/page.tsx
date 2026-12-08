@@ -1,20 +1,22 @@
 import Image from 'next/image'
 import Link from 'next/link'
-import { notFound } from 'next/navigation'
-import { getOrderByNumber } from '@/lib/database/orders'
+import { getCustomerOrderByNumberAndEmail, getOrderByNumber } from '@/lib/database/orders'
+import { createClient } from '@/lib/supabase/server'
+import { hasGuestOrderAccess } from '@/lib/order-tracking'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { formatPrice, formatDate } from '@/lib/helpers/slugify'
 import { getWaveManualPaymentUrl } from '@/lib/payments/wave'
-import { buildClientOrderWhatsappMessage, buildWhatsappUrl, ORDER_TRACKING_STEPS, orderTrackingLabel, paymentLabel, TRACKING_DONE_MARK } from '@/lib/whatsapp'
+import { buildWhatsappUrl, ORDER_TRACKING_STEPS, orderTrackingLabel, paymentLabel, TRACKING_DONE_MARK } from '@/lib/whatsapp'
 
 export const dynamic = 'force-dynamic'
 export const metadata = {
-  title: 'Commande confirmee - Bagnon Street Collection',
+  title: 'Suivi de commande',
   robots: { index: false, follow: false },
 }
 
 type ConfirmationPageProps = {
   params: Promise<{ reference: string }>
+  searchParams: Promise<{ access?: string | string[] }>
 }
 
 function trackingStepIndex(status: string) {
@@ -41,25 +43,36 @@ async function getSiteWhatsapp() {
   return data?.whatsapp || null
 }
 
-export default async function OrderConfirmationPage({ params }: ConfirmationPageProps) {
-  const { reference } = await params
-  const [order, siteWhatsapp] = await Promise.all([
-    getOrderByNumber(reference),
-    getSiteWhatsapp(),
-  ])
+export default async function OrderConfirmationPage({ params, searchParams }: ConfirmationPageProps) {
+  const [{ reference }, { access }] = await Promise.all([params, searchParams])
+  const guest = hasGuestOrderAccess(reference, access)
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  const owned = user?.email && user.email_confirmed_at
+    ? await getCustomerOrderByNumberAndEmail(reference, user.email)
+    : null
+  const order = owned || (guest ? await getOrderByNumber(reference) : null)
 
-  if (!order) notFound()
+  if (!order) return (
+    <main className="private-order-notice">
+      <h1>Suivi privé de commande</h1>
+      <p>Utilise le lien privé reçu après ton achat ou connecte-toi au compte utilisé pour la commande.</p>
+      <p><Link href="/connexion?redirect=/commandes">Me connecter</Link> · <Link href="/#contact">Contacter Bagnon Street</Link></p>
+    </main>
+  )
 
+  const siteWhatsapp = await getSiteWhatsapp()
   const stepIndex = trackingStepIndex(order.order_status)
-  const showWaveManualPayment = order.payment_method === 'wave' && order.payment_status !== 'paid'
-  const clientWhatsappUrl = buildWhatsappUrl(siteWhatsapp, buildClientOrderWhatsappMessage(order))
+  const isCancelled = order.order_status === 'cancelled'
+  const showWaveManualPayment = order.payment_method === 'wave' && order.payment_status === 'unpaid' && !isCancelled
+  const clientWhatsappUrl = buildWhatsappUrl(siteWhatsapp, `Bonjour, je souhaite un renseignement au sujet de ma commande ${order.order_number}.`)
 
   return (
     <main style={{ minHeight: '100vh', background: 'var(--bg)', color: 'var(--text)' }}>
       <header style={{ padding: '18px var(--px)', borderBottom: '1px solid var(--border)', background: 'var(--nav-bg)', backdropFilter: 'blur(18px)', position: 'sticky', top: 0, zIndex: 20 }}>
         <div style={{ maxWidth: 1120, margin: '0 auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14 }}>
           <Link href="/" style={{ fontFamily: 'var(--font-display)', fontSize: 12, fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--text2)' }}>
-            Retour a la boutique
+            Retour à la boutique
           </Link>
           <Link href="/profil" style={{ fontFamily: 'var(--font-display)', fontSize: 12, fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--red)' }}>
             Mon compte
@@ -79,14 +92,14 @@ export default async function OrderConfirmationPage({ params }: ConfirmationPage
         <div className="client-order-grid" style={{ maxWidth: 1120, margin: '0 auto', display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(280px,360px)', gap: 'clamp(22px,4vw,42px)', alignItems: 'start' }}>
           <div style={{ display: 'grid', gap: 18 }}>
             <div>
-              <p style={{ fontFamily: 'var(--font-display)', fontSize: 10, fontWeight: 700, letterSpacing: '.28em', textTransform: 'uppercase', color: '#4CAF50', marginBottom: 10 }}>Commande creee</p>
+              <p style={{ fontFamily: 'var(--font-display)', fontSize: 10, fontWeight: 700, letterSpacing: '.28em', textTransform: 'uppercase', color: '#4CAF50', marginBottom: 10 }}>Commande reçue</p>
               <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 'clamp(30px,6vw,58px)', lineHeight: 1, letterSpacing: '-.03em', marginBottom: 12 }}>Merci pour ta commande</h1>
-              <p style={{ color: 'var(--text2)', fontSize: 14, lineHeight: 1.8 }}>R\u00e9f\u00e9rence : <strong style={{ color: 'var(--text)' }}>{order.order_number}</strong></p>
+              <p style={{ color: 'var(--text2)', fontSize: 14, lineHeight: 1.8 }}>Référence : <strong style={{ color: 'var(--text)' }}>{order.order_number}</strong></p>
             </div>
 
             <div style={{ background: 'var(--bg2)', border: '1px solid var(--border)', borderRadius: 6, padding: 16 }}>
               <p style={{ fontFamily: 'var(--font-display)', fontSize: 11, fontWeight: 700, letterSpacing: '.16em', textTransform: 'uppercase', marginBottom: 16 }}>Suivi de commande</p>
-              <div style={{ position: 'relative' }}>
+              {isCancelled ? <p>Cette commande est annulée.</p> : <div style={{ position: 'relative' }}>
                 <div className="client-tracking-line" style={{ position: 'absolute', top: 18, left: '16%', right: '16%', height: 1, background: 'var(--border)' }} />
                 <div className="client-tracking-steps" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 12, position: 'relative' }}>
                   {ORDER_TRACKING_STEPS.map((label, index) => {
@@ -102,7 +115,7 @@ export default async function OrderConfirmationPage({ params }: ConfirmationPage
                     )
                   })}
                 </div>
-              </div>
+              </div>}
             </div>
 
             <div style={{ background: 'var(--bg2)', border: '1px solid var(--border)', borderRadius: 6, padding: 16 }}>
@@ -125,28 +138,28 @@ export default async function OrderConfirmationPage({ params }: ConfirmationPage
               </div>
             </div>
 
-            <div style={{ background: 'var(--bg2)', border: '1px solid var(--border)', borderRadius: 6, padding: 16 }}>
+            {owned ? <div style={{ background: 'var(--bg2)', border: '1px solid var(--border)', borderRadius: 6, padding: 16 }}>
               <p style={{ fontFamily: 'var(--font-display)', fontSize: 11, fontWeight: 700, letterSpacing: '.16em', textTransform: 'uppercase', marginBottom: 14 }}>Informations client</p>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: 12 }}>
                 {[
                   ['Nom', order.customer?.fullname],
-                  ['T\u00e9l\u00e9phone', order.customer?.phone],
-                  ['Email', order.customer?.email || 'Non renseign\u00e9'],
+                  ['Téléphone', order.customer?.phone],
+                  ['Email', order.customer?.email || 'Non renseigné'],
                   ['Destination', deliveryPlace(order)],
                   ['Adresse', order.customer?.address],
                 ].map(([label, value]) => (
                   <div key={label || ''}>
                     <p style={{ fontFamily: 'var(--font-display)', fontSize: 10, color: 'var(--text3)', letterSpacing: '.12em', textTransform: 'uppercase', marginBottom: 5 }}>{label}</p>
-                    <p style={{ fontSize: 13, color: 'var(--text)' }}>{value || 'Non renseign\u00e9'}</p>
+                    <p style={{ fontSize: 13, color: 'var(--text)' }}>{value || 'Non renseigné'}</p>
                   </div>
                 ))}
               </div>
               {order.notes && <p style={{ color: 'var(--text2)', fontSize: 13, lineHeight: 1.7, marginTop: 14, whiteSpace: 'pre-wrap' }}>{order.notes}</p>}
-            </div>
+            </div> : null}
           </div>
 
           <aside style={{ background: 'var(--bg2)', border: '1px solid var(--border)', borderRadius: 6, padding: 18, position: 'sticky', top: 82 }}>
-            <p style={{ fontFamily: 'var(--font-display)', fontSize: 11, fontWeight: 700, letterSpacing: '.18em', textTransform: 'uppercase', color: 'var(--text2)', marginBottom: 16 }}>Resume</p>
+            <p style={{ fontFamily: 'var(--font-display)', fontSize: 11, fontWeight: 700, letterSpacing: '.18em', textTransform: 'uppercase', color: 'var(--text2)', marginBottom: 16 }}>Récapitulatif</p>
             <div style={{ display: 'grid', gap: 10, marginBottom: 16 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, color: 'var(--text2)', fontSize: 13 }}><span>Sous-total</span><span>{formatPrice(order.subtotal)}</span></div>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, color: 'var(--text2)', fontSize: 13 }}><span>Livraison</span><span>{order.shipping_cost === 0 ? 'Offerte' : formatPrice(order.shipping_cost)}</span></div>
@@ -168,11 +181,11 @@ export default async function OrderConfirmationPage({ params }: ConfirmationPage
                   Payer avec Wave
                 </a>
                 <p style={{ color: 'var(--text3)', fontSize: 12, lineHeight: 1.7 }}>
-                  Note ta r\u00e9f\u00e9rence {order.order_number}. Le paiement sera v\u00e9rifi\u00e9 manuellement dans Wave Business avant confirmation de la commande.
+                  Note ta référence {order.order_number}. Le paiement sera vérifié manuellement dans Wave Business avant confirmation de la commande.
                 </p>
               </div>
             )}
-            <p style={{ color: 'var(--text3)', fontSize: 12, lineHeight: 1.7 }}>La commande reste en attente tant que le paiement n'est pas v\u00e9rifi\u00e9 par l'\u00e9quipe Bagnon Street Collection.</p>
+            {showWaveManualPayment ? <p style={{ color: 'var(--text3)', fontSize: 12, lineHeight: 1.7 }}>La commande reste en attente tant que le paiement n'est pas vérifié par l’équipe Bagnon Street Collection.</p> : null}
           </aside>
         </div>
       </section>

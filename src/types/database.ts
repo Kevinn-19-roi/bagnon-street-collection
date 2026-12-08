@@ -277,6 +277,7 @@ export interface ProductFilters {
   category_id?: string
   collection_id?: string
   featured?: boolean
+  new_arrival?: boolean
   active?: boolean | null
   search?: string
   page?: number

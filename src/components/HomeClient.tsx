@@ -10,6 +10,7 @@ import LogoutButton from '@/components/LogoutButton'
 import FavoriteButton from '@/components/FavoriteButton'
 import PublicMediaImage from '@/components/PublicMediaImage'
 import { isDirectVideoUrl } from '@/lib/media/video'
+import { publicPhone, socialProfileURL } from '@/lib/public-links'
 import { productPath } from '@/lib/helpers/product-url'
 import type { GalleryItem, SiteSettings, VideoItem } from '@/types/database'
 
@@ -66,24 +67,13 @@ type PublicSiteSettings = Pick<
 
 type MarqueeItem = { label: string; href: string }
 
-function normalizeExternalUrl(value?: string | null) {
-  const trimmed = value?.trim()
-  if (!trimmed) return null
-  return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
-}
-
-function cleanPhone(value?: string | null) {
-  return value?.replace(/[\s+\-()]/g, '') || ''
-}
-
 function whatsappUrl(value?: string | null) {
-  const cleaned = cleanPhone(value)
-  return cleaned ? `https://wa.me/${cleaned}` : null
+  const phone = publicPhone(value)
+  return phone ? `https://wa.me/${phone.slice(1)}` : null
 }
 
 function categoryHref(id: string) {
-  if (id === 'all') return '/#collection'
-  if (id === 'bas') return '/categorie/bas'
+  if (id === 'all') return '/boutique'
   return `/categorie/${id}`
 }
 
@@ -104,6 +94,7 @@ function ProductCard({ product }: { product: Product }) {
   const addItem = useCart(s => s.addItem)
   const [added, setAdded] = useState(false)
   const href = productPath(product)
+  const needsOptions = Boolean(product.sizes?.length || product.colors?.length)
 
   function handleAdd(e: React.MouseEvent) {
     e.preventDefault()
@@ -130,12 +121,12 @@ function ProductCard({ product }: { product: Product }) {
         </Link>
         <p style={{ fontSize: 11, color: 'var(--text2)', lineHeight: 1.45, height: 32, overflow: 'hidden', marginBottom: 10 }}>{product.short_description || product.description}</p>
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 7, marginBottom: 10 }}>
-          <span style={{ fontFamily: 'var(--font-display)', fontSize: 15, fontWeight: 800 }}>{product.price.toLocaleString()} F</span>
-          {product.compareAt && <span style={{ fontSize: 10, color: 'var(--text3)', textDecoration: 'line-through' }}>{product.compareAt.toLocaleString()}</span>}
+          <span style={{ fontFamily: 'var(--font-display)', fontSize: 15, fontWeight: 800 }}>{product.price.toLocaleString('fr-CI')} FCFA</span>
+          {Boolean(product.compareAt && product.compareAt > product.price) && <span style={{ fontSize: 10, color: 'var(--text3)', textDecoration: 'line-through' }}>{product.compareAt?.toLocaleString('fr-CI')} FCFA</span>}
         </div>
-        <button onClick={handleAdd} className={added ? 'cart-add-button-pop' : ''} style={{ width: '100%', background: added ? 'var(--red)' : 'var(--btn)', color: added ? '#fff' : 'var(--btn-t)', borderRadius: 4, padding: '9px 6px', fontFamily: 'var(--font-display)', fontSize: 11, fontWeight: 800, letterSpacing: '.04em', textTransform: 'uppercase', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
-          {I.bag} {added ? 'Ajouté' : 'Ajouter'}
-        </button>
+        {needsOptions && product.inStock ? <Link href={href} className="home-choose-options">Choisir les options</Link> : <button disabled={!product.inStock} type="button" onClick={handleAdd} className={added ? 'cart-add-button-pop' : ''} style={{ width: '100%', background: added ? 'var(--red)' : 'var(--btn)', color: added ? '#fff' : 'var(--btn-t)', borderRadius: 4, padding: '9px 6px', fontFamily: 'var(--font-display)', fontSize: 11, fontWeight: 800, letterSpacing: '.04em', textTransform: 'uppercase', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+          {I.bag} {!product.inStock ? 'Épuisé' : added ? 'Ajouté' : 'Ajouter'}
+        </button>}
       </div>
     </article>
   )
@@ -217,7 +208,7 @@ function MobileMenu({ open, onClose, currentUser }: { open: boolean; onClose: ()
   if (!open) return null
   const links = [
     { label: 'Accueil', href: '/' },
-    { label: 'Boutique', href: '#collection' },
+    { label: 'Boutique', href: '/boutique' },
     ...(currentUser ? [{ label: 'Mon compte', href: '/profil' }, ...(currentUser.isAdmin ? [{ label: 'BSC Admin', href: '/admin/dashboard' }] : [])] : [{ label: 'Connexion', href: '/connexion' }]),
   ]
 
@@ -287,7 +278,7 @@ function Navbar({ onMenuOpen, currentUser }: { onMenuOpen: () => void; currentUs
 
         <div className="desktop-only" style={{ display: 'none', alignItems: 'center', gap: 2 }}>
           <Link href="/" style={navLinkStyle}>Accueil</Link>
-          <Link href="/categorie/tshirts" style={navLinkStyle}>Boutique</Link>
+          <Link href="/boutique" style={navLinkStyle}>Boutique</Link>
           {currentUser ? (
             <>
               <Link href="/profil" style={{ ...navLinkStyle, color: 'var(--btn-t)', background: 'var(--btn)', borderRadius: 4 }}>Mon compte</Link>
@@ -315,14 +306,14 @@ function Navbar({ onMenuOpen, currentUser }: { onMenuOpen: () => void; currentUs
 
 function Marquee({ items }: { items: MarqueeItem[] }) {
   if (!items.length) return null
-  const loop = [...items, ...items]
+  const loop = items
   return (
     <div className="marquee" style={{ overflow: 'hidden', borderBottom: '1px solid var(--border)', borderTop: '1px solid var(--border)', background: 'var(--bg)' }}>
-      <div className="marquee-track">
+      <nav className="marquee-track no-scrollbar" aria-label="Collections et catégories">
         {loop.map((item, index) => (
           <Link key={`${item.href}-${index}`} href={item.href} className="marquee-item">{item.label}</Link>
         ))}
-      </div>
+      </nav>
     </div>
   )
 }
@@ -472,7 +463,7 @@ export default function HomeClient({ featured, newItems, currentUser, siteSettin
   const heroTitleAccent = siteSettings?.hero_title_accent?.trim() || ''
   const heroDescription = siteSettings?.hero_description?.trim() || 'La nouvelle collection Bagnon Street est disponible.'
   const heroButtonText = siteSettings?.hero_button_text?.trim() || 'Découvrir'
-  const heroButtonLink = siteSettings?.hero_button_link?.trim() || '#collection'
+  const heroButtonLink = siteSettings?.hero_button_link?.trim() || '/boutique'
   const heroVideoCandidate = siteSettings?.hero_media_type === 'video' ? siteSettings?.hero_video_url?.trim() : ''
   const heroVideo = isDirectVideoUrl(heroVideoCandidate) ? heroVideoCandidate : ''
   const heroObjectPosition = mediaPosition(siteSettings?.hero_media_position)
@@ -484,23 +475,23 @@ export default function HomeClient({ featured, newItems, currentUser, siteSettin
     const fallback = [
       { label: 'Tee-shirts', href: '/categorie/tshirts' },
       { label: 'Sweats', href: '/categorie/hoodies' },
-      { label: 'Pantalons', href: '/categorie/bas' },
+      { label: 'Pantalons', href: '/categorie/pantalons' },
       { label: 'Sacs', href: '/categorie/sacs' },
       { label: 'Nouveautés', href: '#nouveautes' },
-      { label: 'Éditions limitées', href: '#collection' },
+      { label: 'Éditions limitées', href: '/boutique' },
     ]
     return (marqueeItems.length ? marqueeItems : fallback).slice(0, 12)
   }, [marqueeItems])
 
   const socialLinks = [
-    { label: 'Instagram', href: normalizeExternalUrl(siteSettings?.instagram), external: true },
-    { label: 'TikTok', href: normalizeExternalUrl(siteSettings?.tiktok), external: true },
-    { label: 'Facebook', href: normalizeExternalUrl(siteSettings?.facebook), external: true },
+    { label: 'Instagram', href: socialProfileURL(siteSettings?.instagram, 'instagram'), external: true },
+    { label: 'TikTok', href: socialProfileURL(siteSettings?.tiktok, 'tiktok'), external: true },
+    { label: 'Facebook', href: socialProfileURL(siteSettings?.facebook, 'facebook'), external: true },
     { label: 'WhatsApp', href: whatsappUrl(siteSettings?.whatsapp), external: true },
   ].filter(link => link.href)
 
   const contactLinks = [
-    ...(siteSettings?.phone?.trim() ? [{ label: siteSettings.phone.trim(), href: `tel:${cleanPhone(siteSettings.phone)}` }] : []),
+    ...(siteSettings?.phone && publicPhone(siteSettings.phone) ? [{ label: siteSettings.phone.trim(), href: `tel:${publicPhone(siteSettings.phone)}` }] : []),
     ...(siteSettings?.email?.trim() ? [{ label: siteSettings.email.trim(), href: `mailto:${siteSettings.email.trim()}` }] : []),
   ]
 
@@ -521,11 +512,9 @@ export default function HomeClient({ featured, newItems, currentUser, siteSettin
         @media(max-width:520px){
           .home-gallery-grid{gap:7px!important;}
         }
-        .marquee-track{display:flex;gap:10px;width:max-content;animation:bsc-marquee 28s linear infinite;padding:10px var(--px);}
-        .marquee:hover .marquee-track{animation-play-state:paused;}
+        .marquee-track{display:flex;gap:10px;overflow-x:auto;padding:10px var(--px);}
+        .marquee-track a{flex:0 0 auto;}
         .marquee-item{font-family:var(--font-display);font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;background:var(--pill);border:1px solid var(--border);border-radius:999px;padding:8px 14px;white-space:nowrap;color:var(--text2);}
-        @keyframes bsc-marquee{from{transform:translateX(0);}to{transform:translateX(-50%);}}
-        @media(prefers-reduced-motion:reduce){.marquee-track{animation:none!important;flex-wrap:wrap;width:auto;}}
       `}</style>
 
       <div style={{ background: 'var(--bg)', borderBottom: '1px solid var(--border)', padding: `7px var(--px)`, fontFamily: 'var(--font-display)', fontSize: 10, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--text2)', textAlign: 'center' }}>
@@ -565,8 +554,8 @@ export default function HomeClient({ featured, newItems, currentUser, siteSettin
         </div>
       </section>
 
-      <ProductRail id="nouveautes" eyebrow="Nouveautés" title="Nouveautés" products={newItems} href="/recherche?tag=nouveautes" />
-      <ProductRail id="collection" eyebrow="Sélection" title="Produits tendance" products={featured} href="/categorie/tshirts" />
+      <ProductRail id="nouveautes" eyebrow="Nouveautés" title="Nouveautés" products={newItems} href="/boutique?filtre=nouveautes" />
+      <ProductRail id="collection" eyebrow="Sélection" title="Produits tendance" products={featured} href="/boutique" />
       <VideoSectionSafe videos={videoItems} />
       <GallerySection items={galleryItems} />
 
@@ -601,7 +590,7 @@ export default function HomeClient({ featured, newItems, currentUser, siteSettin
         </div>
       </section>
 
-      <footer style={{ background: 'var(--bg)', borderTop: '1px solid var(--border)', padding: `clamp(40px,6vw,64px) var(--px) clamp(80px,10vw,100px)` }}>
+      <footer id="contact" style={{ background: 'var(--bg)', borderTop: '1px solid var(--border)', padding: `clamp(40px,6vw,64px) var(--px) clamp(80px,10vw,100px)` }}>
         <div className="home-gallery-grid" style={{ maxWidth: 1440, margin: '0 auto', display: 'grid', gridTemplateColumns: '1.5fr 1fr 1fr 1fr', gap: 'clamp(24px,4vw,48px)' }}>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
@@ -611,7 +600,7 @@ export default function HomeClient({ featured, newItems, currentUser, siteSettin
             <p style={{ fontSize: 13, color: 'var(--text2)', lineHeight: 1.8, maxWidth: 280 }}>Streetwear né à Abidjan. Une identité qui vous ressemble.</p>
           </div>
           {[
-            { title: 'Boutique', links: [{ label: 'Tous les produits', href: '#collection' }, { label: 'Sweats', href: '/categorie/hoodies' }, { label: 'Tee-shirts', href: '/categorie/tshirts' }, { label: 'Sacs', href: '/categorie/sacs' }] },
+            { title: 'Boutique', links: [{ label: 'Tous les produits', href: '/boutique' }, { label: 'Sweats', href: '/categorie/hoodies' }, { label: 'Tee-shirts', href: '/categorie/tshirts' }, { label: 'Sacs', href: '/categorie/sacs' }] },
             { title: 'Contact', links: contactLinks },
             { title: 'Réseaux', links: socialLinks },
           ].filter(col => col.links.length).map(col => (

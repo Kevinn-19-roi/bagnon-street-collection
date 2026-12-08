@@ -1,19 +1,20 @@
 import type { Metadata } from 'next'
+import { permanentRedirect } from 'next/navigation'
 import { getProducts } from '@/lib/database/products'
 import SearchClient from '@/components/search/SearchClient'
 
 const SITE_URL = 'https://bagnon-street.com'
 
 type SearchPageProps = {
-  searchParams?: Promise<{ q?: string; page?: string }>
+  searchParams?: Promise<{ q?: string | string[]; page?: string; tag?: string }>
 }
 
 export async function generateMetadata({ searchParams }: SearchPageProps): Promise<Metadata> {
   const params = searchParams ? await searchParams : {}
-  const query = params.q?.trim() || ''
+  const query = typeof params.q === 'string' ? params.q.trim().slice(0, 100) : ''
   const title = query ? `Recherche : ${query}` : 'Recherche'
   const description = query
-    ? `Resultats de recherche pour ${query} sur Bagnon Street Collection.`
+    ? `Résultats de recherche pour ${query} sur Bagnon Street Collection.`
     : 'Rechercher un produit Bagnon Street Collection.'
 
   return {
@@ -39,7 +40,8 @@ export async function generateMetadata({ searchParams }: SearchPageProps): Promi
 
 export default async function SearchPage({ searchParams }: SearchPageProps) {
   const params = searchParams ? await searchParams : {}
-  const query = params.q?.trim() || ''
+  const query = typeof params.q === 'string' ? params.q.trim().slice(0, 100) : ''
+  if (params.tag === 'nouveautes') permanentRedirect('/boutique?filtre=nouveautes')
   const page = Math.max(1, Number(params.page || 1) || 1)
   const products = query
     ? await getProducts({ search: query, page, per_page: 6 })

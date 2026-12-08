@@ -54,7 +54,8 @@ export default function ProductPurchasePanel({ product }: ProductPurchasePanelPr
   const mustSelectColor = colorOptions.length > 1
 
   const selectedSizeStock = sizeOptions.find(size => size.value === selectedSize)?.stock
-  const selectedColorStock = colorOptions.find(color => color.value === selectedColor)?.stock
+  const effectiveColor = selectedColor || (colorOptions.length === 1 ? colorOptions[0].value : '')
+  const selectedColorStock = colorOptions.find(color => color.value === effectiveColor)?.stock
 
   const effectiveStock = useMemo(() => {
     const stocks = [
@@ -94,7 +95,7 @@ export default function ProductPurchasePanel({ product }: ProductPurchasePanelPr
       return
     }
 
-    const result = addItem(toCartProduct(product), 1, selectedSize || undefined, selectedColor || undefined, effectiveStock)
+    const result = addItem(toCartProduct(product), 1, selectedSize || undefined, effectiveColor || undefined, effectiveStock)
     setMessage(result.message)
     if (result.success) {
       setJustAdded(false)

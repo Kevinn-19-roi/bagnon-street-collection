@@ -1,11 +1,12 @@
-﻿import Link from 'next/link'
+import Link from 'next/link'
 import CheckoutClient from '@/components/checkout/CheckoutClient'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
+import { getConfiguredOutsideShipping } from '@/lib/shipping'
 
 export const dynamic = 'force-dynamic'
 export const metadata = {
-  title: 'Checkout — Bagnon Street Collection',
+  title: 'Finaliser ma commande',
   description: 'Finalisez votre commande Bagnon Street Collection.',
   robots: { index: false, follow: false },
 }
@@ -41,7 +42,7 @@ async function getCheckoutContext() {
   try {
     const supabase = await createClient()
     const { data: { user } } = await supabase.auth.getUser()
-    currentEmail = user?.email || null
+    currentEmail = user?.email_confirmed_at ? user.email || null : null
     metadataName = user?.user_metadata?.fullname || user?.user_metadata?.name || null
   } catch {
     currentEmail = null
@@ -71,7 +72,8 @@ async function getCheckoutContext() {
       address: profile?.address || '',
     },
     deliveryZones: deliveryZonesResult.data || [],
-    outsideAbidjanShippingCost: Number(settingsResult.data?.outside_abidjan_shipping_cost || settingsResult.data?.shipping_cost || 3500),
+    outsideAbidjanShippingCost: getConfiguredOutsideShipping(settingsResult.data),
+    shippingAvailable: !settingsResult.error && !deliveryZonesResult.error,
     freeShippingFrom: Number(settingsResult.data?.free_shipping_from || 0),
   }
 }

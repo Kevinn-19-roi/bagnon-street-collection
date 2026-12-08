@@ -1,3 +1,4 @@
+import { orderTrackingPath } from '@/lib/order-tracking'
 import type { Order, OrderItem, SiteSettings } from '@/types/database'
 import { formatPrice, formatDate } from '@/lib/helpers/slugify'
 import { orderTrackingLabel, paymentLabel } from '@/lib/whatsapp'
@@ -118,7 +119,7 @@ export function orderConfirmationEmail(order: Order, settings?: Partial<SiteSett
       <p style="font-size:15px;line-height:1.7;margin:0 0 16px">Nous avons bien reçu ta commande du ${escapeHtml(formatDate(order.created_at))}.</p>
       ${orderSummary(order)}
       <p style="font-size:13px;color:#6f6a66;line-height:1.7">Référence : ${escapeHtml(order.order_number)}<br>Statut : ${escapeHtml(orderTrackingLabel(order.order_status))}<br>Paiement : ${escapeHtml(paymentLabel(order.payment_status))}</p>
-      ${button('Voir ma commande', `${SITE_URL}/commande/${order.order_number}`)}
+      ${button('Voir ma commande', `${SITE_URL}${orderTrackingPath(order.order_number)}`)}
     `,
   })
 }
@@ -144,7 +145,7 @@ export function paymentConfirmedEmail(order: Order, settings?: Partial<SiteSetti
     children: `
       <p style="font-size:15px;line-height:1.7;margin:0 0 16px">Ton paiement de ${escapeHtml(formatPrice(order.total))} a été confirmé. Ta commande est maintenant prise en charge.</p>
       <p style="font-size:13px;color:#6f6a66;line-height:1.7">Statut : Commande reçue</p>
-      ${button('Suivre ma commande', `${SITE_URL}/commande/${order.order_number}`)}
+      ${button('Suivre ma commande', `${SITE_URL}${orderTrackingPath(order.order_number)}`)}
     `,
   })
 }
@@ -171,7 +172,7 @@ export function orderStatusEmail(order: Order, status: 'shipped' | 'delivered' |
     children: `
       <p style="font-size:15px;line-height:1.7;margin:0 0 16px">${escapeHtml(message)}</p>
       ${orderSummary(order)}
-      ${button('Voir le suivi', `${SITE_URL}/commande/${order.order_number}`)}
+      ${button('Voir le suivi', `${SITE_URL}${orderTrackingPath(order.order_number)}`)}
     `,
   })
 }

@@ -13,6 +13,7 @@ export async function getProducts(
     category_id,
     collection_id,
     featured,
+    new_arrival,
     active,
     search,
     page = 1,
@@ -50,6 +51,7 @@ export async function getProducts(
   if (category_id) query = query.eq('category_id', category_id)
   if (collection_id) query = query.eq('collection_id', collection_id)
   if (featured !== undefined) query = query.eq('featured', featured)
+  if (new_arrival !== undefined) query = query.eq('new_arrival', new_arrival)
   if (searchTerm) {
     const safeTerm = searchTerm.replace(/[%,()]/g, ' ')
     const clauses = [

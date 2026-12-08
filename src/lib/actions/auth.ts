@@ -117,7 +117,7 @@ export async function loginAdmin(formData: FormData): Promise<void> {
 
   const parsed = LoginSchema.safeParse(raw)
   if (!parsed.success) {
-    redirect(`/admin/login?error=${encodeURIComponent(parsed.error.errors[0].message)}`)
+    redirect(`/admin/login?error=${encodeURIComponent(parsed.error.issues[0].message)}`)
   }
 
   const supabase = await createClient()
@@ -150,7 +150,7 @@ export async function loginClient(formData: FormData): Promise<void> {
 
   const parsed = LoginSchema.safeParse(raw)
   if (!parsed.success) {
-    redirect(`/connexion?error=${encodeURIComponent(parsed.error.errors[0].message)}`)
+    redirect(`/connexion?error=${encodeURIComponent(parsed.error.issues[0].message)}`)
   }
 
   const supabase = await createClient()
@@ -181,7 +181,7 @@ export async function registerClient(formData: FormData): Promise<void> {
 
   const parsed = RegisterClientSchema.safeParse(raw)
   if (!parsed.success) {
-    redirect(`/inscription?error=${encodeURIComponent(parsed.error.errors[0].message)}`)
+    redirect(`/inscription?error=${encodeURIComponent(parsed.error.issues[0].message)}`)
   }
 
   const supabase = await createClient()
@@ -260,7 +260,7 @@ export async function requestPasswordReset(formData: FormData): Promise<void> {
   const raw = { email: formData.get('email') as string }
   const parsed = ForgotPasswordSchema.safeParse(raw)
   if (!parsed.success) {
-    redirect(`/mot-de-passe-oublie?error=${encodeURIComponent(parsed.error.errors[0].message)}`)
+    redirect(`/mot-de-passe-oublie?error=${encodeURIComponent(parsed.error.issues[0].message)}`)
   }
 
   const supabase = await createClient()
@@ -281,7 +281,7 @@ export async function updateClientPassword(formData: FormData): Promise<void> {
   }
   const parsed = ResetPasswordSchema.safeParse(raw)
   if (!parsed.success) {
-    redirect(`/reinitialiser-mot-de-passe?error=${encodeURIComponent(parsed.error.errors[0].message)}`)
+    redirect(`/reinitialiser-mot-de-passe?error=${encodeURIComponent(parsed.error.issues[0].message)}`)
   }
 
   const supabase = await createClient()

@@ -37,7 +37,7 @@ const orderStatusVariants: Record<string, string> = {
 export default async function CustomerOrdersPage({ searchParams }: OrdersPageProps) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user?.email) redirect('/connexion?redirect=/commandes')
+  if (!user?.email || !user.email_confirmed_at) redirect('/connexion?redirect=/commandes')
 
   const params = await searchParams
   const page = Math.max(1, Number(params.page || 1) || 1)

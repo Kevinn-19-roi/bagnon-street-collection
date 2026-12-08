@@ -79,3 +79,23 @@ export function resolveShippingCost(input: {
 
   return resolveDeliverySelection(input).price
 }
+
+export function selectCheckoutDelivery(input: {
+  zones: DeliveryZone[]
+  deliveryArea?: string | null
+  outsideCity?: string | null
+  outsideShippingCost: number
+}) {
+  if (input.deliveryArea === OUTSIDE_ABIDJAN_DELIVERY_VALUE) {
+    return input.outsideCity?.trim() ? resolveDeliverySelection(input) : null
+  }
+  const zone = input.zones.find(row => row.active && row.id === input.deliveryArea)
+  return zone ? resolveDeliverySelection({ ...input, zones: [zone] }) : null
+}
+
+export function getConfiguredOutsideShipping(settings?: {
+  outside_abidjan_shipping_cost?: number | null
+  shipping_cost?: number | null
+} | null) {
+  return Number(settings?.outside_abidjan_shipping_cost ?? settings?.shipping_cost ?? 3500)
+}
