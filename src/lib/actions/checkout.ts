@@ -1,6 +1,7 @@
 'use server'
 
 import { z } from 'zod'
+import { after } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import { orderTrackingPath } from '@/lib/order-tracking'
@@ -8,7 +9,7 @@ import { sendOrderCreatedEmailsSafe } from '@/lib/email/notifications'
 import { getConfiguredOutsideShipping, selectCheckoutDelivery } from '@/lib/shipping'
 import { combinedStockError } from '@/lib/checkout-inventory'
 import type { Product } from '@/types/database'
-import type { DeliveryZone } from '@/lib/shipping'
+import { getDeliverySettings } from '@/lib/database/delivery'
 
 const checkoutItemSchema = z.object({
   productId: z.string().uuid(),
@@ -135,7 +136,7 @@ async function getCheckoutUserEmail() {
   try {
     const supabase = await createClient()
     const { data: { user } } = await supabase.auth.getUser()
-    return user?.email || null
+    return user?.email_confirmed_at ? user.email || null : null
   } catch {
     return null
   }
@@ -169,19 +170,8 @@ export async function createCheckoutOrder(payload: unknown): Promise<CreateOrder
     const lines = validation.lines
     const subtotal = lines.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0)
 
-    const { data: settings, error: settingsError } = await adminClient
-      .from('site_settings')
-      .select('shipping_cost, free_shipping_from, outside_abidjan_shipping_cost')
-      .limit(1)
-      .maybeSingle()
-
-    const { data: deliveryZones, error: zonesError } = await adminClient
-      .from('delivery_zones')
-      .select('id, name, slug, price, active, display_order')
-      .eq('active', true)
-
-    if (settingsError || zonesError) return { success: false, message: 'Impossible de vérifier les tarifs de livraison. Réessaie dans un instant.' }
-    const zones = (deliveryZones || []) as DeliveryZone[]
+    const { settings, zones, available } = await getDeliverySettings()
+    if (!available) return { success: false, message: 'Impossible de vérifier les tarifs de livraison. Réessaie dans un instant.' }
     const deliverySelection = selectCheckoutDelivery({
       zones,
       deliveryArea: input.deliveryArea,
@@ -202,7 +192,7 @@ export async function createCheckoutOrder(payload: unknown): Promise<CreateOrder
     const connectedEmail = await getCheckoutUserEmail()
     const email = normalizeOptional(input.email) || connectedEmail
     const notes = [
-      normalizeOptional(input.deliveryLandmark) ? `Repere de livraison: ${normalizeOptional(input.deliveryLandmark)}` : null,
+      normalizeOptional(input.deliveryLandmark) ? `Repère de livraison: ${normalizeOptional(input.deliveryLandmark)}` : null,
       normalizeOptional(input.notes),
     ].filter(Boolean).join('\n\n') || null
 
@@ -258,11 +248,11 @@ export async function createCheckoutOrder(payload: unknown): Promise<CreateOrder
     if (itemsError) throw new Error(itemsError.message)
 
     const trackingPath = orderTrackingPath(order.order_number)
-    await sendOrderCreatedEmailsSafe(order.id).catch(() => console.warn('[checkout] notification unavailable'))
+    after(() => sendOrderCreatedEmailsSafe(order.id).catch(() => console.warn('[checkout] notification unavailable')))
 
     return {
       success: true,
-      message: 'Commande creee avec succes.',
+      message: 'Commande enregistrée.',
       trackingPath,
     }
   } catch {

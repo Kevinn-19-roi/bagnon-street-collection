@@ -43,3 +43,12 @@ Date : 2026-07-15
 - Configurer le domaine public final si necessaire.
 - Valider explicitement l'envoi des donnees de commande client vers Resend avant branchement des notifications automatiques.
 - Configurer Supabase Auth SMTP avec Resend si le template mot de passe oublie Bagnon Street doit etre envoye par Supabase.
+
+### Commande pilote Wave (avec accord de l’équipe)
+
+- Avant le pilote : vérifie que le lien de paiement ouvre le bon compte marchand Wave et sélectionne un article de recette à faible montant.
+- Passe une commande depuis un téléphone. Vérifie le tarif de livraison, le montant exact, puis conserve le lien privé et le reçu Wave.
+- Dans l’admin, confirme seulement après avoir retrouvé la transaction réelle et son montant dans Wave Business. Saisis la référence du reçu.
+- Vérifie que le statut du suivi change et que le stock baisse une seule fois, puis contrôle l’e-mail en boîte de réception si un destinataire de recette a été renseigné.
+- En cas de rupture ou de montant discordant après réception : ne confirme pas une autre commande à la place. Traite la transaction avec l’équipe.
+- La création d’une commande en attente ne réserve pas le stock. Pour les ventes à forte demande, traiter en priorité la réservation temporaire avec expiration et rapprochement des paiements plutôt que d’ajouter un délai arbitraire.

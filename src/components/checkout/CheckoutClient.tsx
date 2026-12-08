@@ -176,7 +176,7 @@ export default function CheckoutClient({ prefill, deliveryZones, outsideAbidjanS
               ['firstName', 'Prénom', prefill.firstName, 'text', true],
               ['lastName', 'Nom', prefill.lastName, 'text', true],
               ['phone', 'Téléphone', prefill.phone, 'tel', true],
-              ['email', 'Email', prefill.email, 'email', false],
+              ['email', 'E-mail (facultatif)', prefill.email, 'email', false],
               ['address', 'Adresse', prefill.address, 'text', true],
             ].map(([name, label, value, type, required]) => (
               <label key={String(name)} style={{ display: 'grid', gap: 7, fontSize: 12, color: 'var(--text2)' }}>
@@ -189,7 +189,7 @@ export default function CheckoutClient({ prefill, deliveryZones, outsideAbidjanS
           <section style={{ background: 'var(--bg2)', border: '1px solid var(--border)', borderRadius: 6, padding: 16, display: 'grid', gap: 12 }}>
             <div>
               <p style={{ fontFamily: 'var(--font-display)', fontSize: 11, fontWeight: 700, letterSpacing: '.16em', textTransform: 'uppercase', marginBottom: 6 }}>Zone de livraison</p>
-              <p style={{ color: 'var(--text3)', fontSize: 12, lineHeight: 1.6, margin: 0 }}>Les zones locales ont un tarif spécifique. Le reste passe en expedition hors Abidjan et alentours.</p>
+              <p style={{ color: 'var(--text3)', fontSize: 12, lineHeight: 1.6, margin: 0 }}>Les zones locales ont un tarif spécifique. Le reste passe en expédition hors Abidjan et alentours.</p>
             </div>
 
             <label style={{ display: 'grid', gap: 7, fontSize: 12, color: 'var(--text2)' }}>
@@ -221,7 +221,7 @@ export default function CheckoutClient({ prefill, deliveryZones, outsideAbidjanS
                   required
                   value={outsideCity}
                   onChange={event => setOutsideCity(event.target.value)}
-                  placeholder="Ex : Bouake, Yamoussoukro, San-Pedro..."
+                  placeholder="Ex : Bouaké, Yamoussoukro, San-Pedro..."
                   style={{ width: '100%', background: 'var(--bg2)', border: '1px solid var(--border)', borderRadius: 4, padding: '12px 13px', color: 'var(--text)', outline: 'none', fontSize: 14 }}
                 />
               </label>
@@ -239,17 +239,17 @@ export default function CheckoutClient({ prefill, deliveryZones, outsideAbidjanS
 
           <label style={{ display: 'grid', gap: 7, fontSize: 12, color: 'var(--text2)' }}>
             <span style={{ fontFamily: 'var(--font-display)', fontSize: 10, fontWeight: 700, letterSpacing: '.16em', textTransform: 'uppercase' }}>Repère de livraison</span>
-            <input name="deliveryLandmark" type="text" placeholder="Ex : pres de la pharmacie, immeuble bleu..." style={{ width: '100%', background: 'var(--bg2)', border: '1px solid var(--border)', borderRadius: 4, padding: '12px 13px', color: 'var(--text)', outline: 'none', fontSize: 14 }} />
+            <input name="deliveryLandmark" type="text" placeholder="Ex : près de la pharmacie, immeuble bleu..." style={{ width: '100%', background: 'var(--bg2)', border: '1px solid var(--border)', borderRadius: 4, padding: '12px 13px', color: 'var(--text)', outline: 'none', fontSize: 14 }} />
           </label>
 
           <label style={{ display: 'grid', gap: 7, fontSize: 12, color: 'var(--text2)' }}>
             <span style={{ fontFamily: 'var(--font-display)', fontSize: 10, fontWeight: 700, letterSpacing: '.16em', textTransform: 'uppercase' }}>Notes de commande</span>
-            <textarea name="notes" rows={4} placeholder="Precision utile pour la livraison ou la commande" style={{ width: '100%', background: 'var(--bg2)', border: '1px solid var(--border)', borderRadius: 4, padding: '12px 13px', color: 'var(--text)', outline: 'none', fontSize: 14, resize: 'vertical' }} />
+            <textarea name="notes" rows={4} placeholder="Précision utile pour la livraison ou la commande" style={{ width: '100%', background: 'var(--bg2)', border: '1px solid var(--border)', borderRadius: 4, padding: '12px 13px', color: 'var(--text)', outline: 'none', fontSize: 14, resize: 'vertical' }} />
           </label>
 
           <div style={{ background: 'var(--bg2)', border: '1px solid var(--border)', borderRadius: 6, padding: 16 }}>
             <h2 style={{ fontSize: 14, marginBottom: 8 }}>Paiement avec Wave</h2>
-            <p style={{ color: 'var(--text2)', fontSize: 13, lineHeight: 1.6 }}>Le lien Wave s’affiche après l’enregistrement de la commande. Bagnon Street vérifie ensuite le paiement manuellement.</p>
+            <p style={{ color: 'var(--text2)', fontSize: 13, lineHeight: 1.6 }}>Tu n’es pas débité ici. Après l’enregistrement, tu pourras ouvrir Wave et retrouver le montant exact ainsi que ton lien privé de suivi.</p>
           </div>
           {!shippingAvailable ? <p role="alert">Les tarifs de livraison sont momentanément indisponibles. Ton panier est conservé.</p> : null}
 
@@ -326,7 +326,7 @@ export default function CheckoutClient({ prefill, deliveryZones, outsideAbidjanS
           </div>
 
           <button disabled={submitting || !shippingAvailable || !deliveryArea} type="submit" style={{ width: '100%', background: submitting ? 'var(--bg3)' : 'var(--btn)', color: submitting ? 'var(--text3)' : 'var(--btn-t)', borderRadius: 3, padding: '14px', fontFamily: 'var(--font-display)', fontSize: 12, fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase', cursor: submitting ? 'wait' : 'pointer' }}>
-            {submitting ? 'Creation en cours...' : 'Confirmer la commande'}
+            {submitting ? 'Enregistrement…' : 'Enregistrer puis payer avec Wave'}
           </button>
         </aside>
       </div>
