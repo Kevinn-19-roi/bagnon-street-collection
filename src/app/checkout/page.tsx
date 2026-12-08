@@ -2,6 +2,7 @@ import Link from 'next/link'
 import CheckoutClient from '@/components/checkout/CheckoutClient'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
+import { getDeliverySettings } from '@/lib/database/delivery'
 import { getConfiguredOutsideShipping } from '@/lib/shipping'
 
 export const dynamic = 'force-dynamic'
@@ -23,18 +24,7 @@ function splitName(fullname?: string | null, fallbackEmail?: string | null) {
 async function getCheckoutContext() {
   const adminClient = createAdminClient()
 
-  const settingsPromise = adminClient
-    .from('site_settings')
-    .select('shipping_cost, free_shipping_from, outside_abidjan_shipping_cost')
-    .limit(1)
-    .maybeSingle()
-
-  const deliveryZonesPromise = adminClient
-    .from('delivery_zones')
-    .select('id, name, slug, price, active, display_order')
-    .eq('active', true)
-    .order('display_order', { ascending: true })
-    .order('name', { ascending: true })
+  const deliveryPromise = getDeliverySettings()
 
   let currentEmail: string | null = null
   let metadataName: string | null = null
@@ -58,7 +48,7 @@ async function getCheckoutContext() {
       .maybeSingle()
     : Promise.resolve({ data: null })
 
-  const [settingsResult, profileResult, deliveryZonesResult] = await Promise.all([settingsPromise, profilePromise, deliveryZonesPromise])
+  const [delivery, profileResult] = await Promise.all([deliveryPromise, profilePromise])
   const profile = profileResult.data
   const names = splitName(profile?.fullname || metadataName, currentEmail)
 
@@ -71,10 +61,10 @@ async function getCheckoutContext() {
       city: profile?.city || '',
       address: profile?.address || '',
     },
-    deliveryZones: deliveryZonesResult.data || [],
-    outsideAbidjanShippingCost: getConfiguredOutsideShipping(settingsResult.data),
-    shippingAvailable: !settingsResult.error && !deliveryZonesResult.error,
-    freeShippingFrom: Number(settingsResult.data?.free_shipping_from || 0),
+    deliveryZones: delivery.zones,
+    outsideAbidjanShippingCost: getConfiguredOutsideShipping(delivery.settings),
+    shippingAvailable: delivery.available,
+    freeShippingFrom: Number(delivery.settings?.free_shipping_from || 0),
   }
 }
 
@@ -88,7 +78,7 @@ export default async function CheckoutPage() {
           <Link href="/panier" style={{ fontFamily: 'var(--font-display)', fontSize: 12, fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--text2)' }}>
             ← Retour au panier
           </Link>
-          <Link href="/" style={{ fontFamily: 'var(--font-display)', fontSize: 12, fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--red)' }}>
+          <Link href="/boutique" style={{ fontFamily: 'var(--font-display)', fontSize: 12, fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--red)' }}>
             Boutique
           </Link>
         </div>

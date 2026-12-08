@@ -1,5 +1,6 @@
 import Image from 'next/image'
 import Link from 'next/link'
+import CopyOrderLink from '@/components/checkout/CopyOrderLink'
 import { getCustomerOrderByNumberAndEmail, getOrderByNumber } from '@/lib/database/orders'
 import { createClient } from '@/lib/supabase/server'
 import { hasGuestOrderAccess } from '@/lib/order-tracking'
@@ -64,14 +65,14 @@ export default async function OrderConfirmationPage({ params, searchParams }: Co
   const siteWhatsapp = await getSiteWhatsapp()
   const stepIndex = trackingStepIndex(order.order_status)
   const isCancelled = order.order_status === 'cancelled'
-  const showWaveManualPayment = order.payment_method === 'wave' && order.payment_status === 'unpaid' && !isCancelled
+  const showWaveManualPayment = order.payment_method === 'wave' && order.payment_status === 'unpaid' && ['pending', 'confirmed'].includes(order.order_status)
   const clientWhatsappUrl = buildWhatsappUrl(siteWhatsapp, `Bonjour, je souhaite un renseignement au sujet de ma commande ${order.order_number}.`)
 
   return (
     <main style={{ minHeight: '100vh', background: 'var(--bg)', color: 'var(--text)' }}>
       <header style={{ padding: '18px var(--px)', borderBottom: '1px solid var(--border)', background: 'var(--nav-bg)', backdropFilter: 'blur(18px)', position: 'sticky', top: 0, zIndex: 20 }}>
         <div style={{ maxWidth: 1120, margin: '0 auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14 }}>
-          <Link href="/" style={{ fontFamily: 'var(--font-display)', fontSize: 12, fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--text2)' }}>
+          <Link href="/boutique" style={{ fontFamily: 'var(--font-display)', fontSize: 12, fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--text2)' }}>
             Retour à la boutique
           </Link>
           <Link href="/profil" style={{ fontFamily: 'var(--font-display)', fontSize: 12, fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--red)' }}>
@@ -170,22 +171,24 @@ export default async function OrderConfirmationPage({ params, searchParams }: Co
               <p>Paiement : {paymentLabel(order.payment_status)}</p>
               <p>Date : {formatDate(order.created_at)}</p>
             </div>
-            {clientWhatsappUrl && (
-              <a href={clientWhatsappUrl} target="_blank" rel="noopener noreferrer" style={{ width: '100%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: '#25D366', color: '#041018', borderRadius: 3, padding: '13px', fontFamily: 'var(--font-display)', fontSize: 12, fontWeight: 800, letterSpacing: '.08em', textTransform: 'uppercase', marginBottom: 10 }}>
-                Informer Bagnon Street sur WhatsApp
-              </a>
-            )}
             {showWaveManualPayment && (
               <div style={{ display: 'grid', gap: 10, marginBottom: 16 }}>
-                <a href={getWaveManualPaymentUrl()} target="_blank" rel="noopener noreferrer" style={{ width: '100%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: '#1EC6FF', color: '#041018', borderRadius: 3, padding: '13px', fontFamily: 'var(--font-display)', fontSize: 12, fontWeight: 800, letterSpacing: '.08em', textTransform: 'uppercase' }}>
-                  Payer avec Wave
-                </a>
-                <p style={{ color: 'var(--text3)', fontSize: 12, lineHeight: 1.7 }}>
-                  Note ta référence {order.order_number}. Le paiement sera vérifié manuellement dans Wave Business avant confirmation de la commande.
+                <h2 style={{ fontSize: 17 }}>Paiement en attente</h2>
+                <p style={{ color: 'var(--text2)', fontSize: 13, lineHeight: 1.65 }}>
+                  Dans Wave, saisis exactement <strong>{formatPrice(order.total)}</strong> et garde ton reçu.
+                  Si tu as déjà payé, ne paie pas une deuxième fois : l’équipe vérifiera la transaction avant de confirmer ta commande.
                 </p>
+                <a href={getWaveManualPaymentUrl()} target="_blank" rel="noopener noreferrer" style={{ width: '100%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: '#1EC6FF', color: '#041018', borderRadius: 3, padding: '13px', fontFamily: 'var(--font-display)', fontSize: 12, fontWeight: 800, letterSpacing: '.08em', textTransform: 'uppercase' }}>
+                  Ouvrir Wave pour payer
+                </a>
               </div>
             )}
-            {showWaveManualPayment ? <p style={{ color: 'var(--text3)', fontSize: 12, lineHeight: 1.7 }}>La commande reste en attente tant que le paiement n'est pas vérifié par l’équipe Bagnon Street Collection.</p> : null}
+            {clientWhatsappUrl && (
+              <a href={clientWhatsappUrl} target="_blank" rel="noopener noreferrer" style={{ width: '100%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: '#25D366', color: '#041018', borderRadius: 3, padding: '13px', fontFamily: 'var(--font-display)', fontSize: 12, fontWeight: 800, letterSpacing: '.08em', textTransform: 'uppercase', marginBottom: 10 }}>
+                Besoin d’aide ? Écrire sur WhatsApp
+              </a>
+            )}
+            {guest && <CopyOrderLink />}
           </aside>
         </div>
       </section>

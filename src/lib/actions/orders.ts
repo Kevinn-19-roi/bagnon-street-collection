@@ -8,15 +8,8 @@ import {
 } from '@/lib/email/notifications'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
-import { OrderStatus, PaymentStatus } from '@/types/database'
-
-function isMissingWaveRpcError(message?: string) {
-  return Boolean(message && (
-    message.includes('confirm_manual_wave_payment') ||
-    message.includes('schema cache') ||
-    message.includes('function') && message.includes('not find')
-  ))
-}
+import { after } from 'next/server'
+import { parseWaveTransactionReference, waveConfirmationError } from '@/lib/payments/manual-wave'
 
 function isMissingCancelRpcError(message?: string) {
   return Boolean(message && (
@@ -39,37 +32,11 @@ function revalidateOrderPaths(orderId: string) {
   revalidatePath(`/admin/commandes/${orderId}`)
 }
 
-export async function updateOrderStatus(
-  orderId: string,
-  orderStatus: OrderStatus,
-  paymentStatus?: PaymentStatus
-): Promise<void> {
-  await requireAdmin()
-
-  const adminClient = createAdminClient()
-
-  if (paymentStatus === 'paid') {
-    throw new Error('Utilise la confirmation de paiement securisee pour marquer une commande comme payee.')
-  }
-
-  const updateData: Record<string, string> = { order_status: orderStatus }
-  if (paymentStatus) updateData.payment_status = paymentStatus
-
-  const { error } = await adminClient
-    .from('orders')
-    .update(updateData)
-    .eq('id', orderId)
-
-  if (error) throw new Error(error.message)
-
-  revalidateOrderPaths(orderId)
-  redirect(`/admin/commandes/${orderId}?success=status-updated`)
-}
-
 export async function confirmManualWavePayment(orderId: string, formData: FormData): Promise<void> {
   const admin = await requireAdmin()
   const adminClient = createAdminClient()
-  const providerTransactionId = String(formData.get('provider_transaction_id') || '').trim() || null
+  const providerTransactionId = parseWaveTransactionReference(formData.get('provider_transaction_id'))
+  if (!providerTransactionId) redirect(`/admin/commandes/${orderId}?error=wave-reference-required`)
 
   const { error } = await adminClient.rpc('confirm_manual_wave_payment', {
     p_order_id: orderId,
@@ -77,15 +44,9 @@ export async function confirmManualWavePayment(orderId: string, formData: FormDa
     p_provider_transaction_id: providerTransactionId,
   })
 
-  if (error) {
-    if (isMissingWaveRpcError(error.message)) {
-      redirect(`/admin/commandes/${orderId}?error=wave-rpc-missing`)
-    }
+  if (error) redirect(`/admin/commandes/${orderId}?error=${waveConfirmationError(error)}`)
 
-    redirect(`/admin/commandes/${orderId}?error=wave-confirm-failed`)
-  }
-
-  await sendPaymentConfirmedEmailSafe(orderId)
+  after(() => sendPaymentConfirmedEmailSafe(orderId).catch(() => console.warn('[orders] payment notification unavailable')))
   revalidateOrderPaths(orderId)
   redirect(`/admin/commandes/${orderId}?success=payment-confirmed`)
 }
@@ -110,14 +71,19 @@ export async function markOrderAsShipped(orderId: string): Promise<void> {
     redirect(`/admin/commandes/${orderId}?error=invalid-transition`)
   }
 
-  const { error } = await adminClient
+  const { data: updated, error } = await adminClient
     .from('orders')
     .update({ order_status: 'shipped' })
     .eq('id', orderId)
+    .eq('order_status', order.order_status)
+    .eq('payment_status', 'paid')
+    .select('id')
+    .maybeSingle()
 
   if (error) redirect(`/admin/commandes/${orderId}?error=status-update-failed`)
 
-  await sendOrderStatusEmailSafe(orderId, 'shipped')
+  if (!updated) redirect(`/admin/commandes/${orderId}?error=invalid-transition`)
+  after(() => sendOrderStatusEmailSafe(orderId, 'shipped').catch(() => console.warn('[orders] status notification unavailable')))
   revalidateOrderPaths(orderId)
   redirect(`/admin/commandes/${orderId}?success=shipped`)
 }
@@ -128,24 +94,31 @@ export async function markOrderAsDelivered(orderId: string): Promise<void> {
   const adminClient = createAdminClient()
   const { data: order, error: readError } = await adminClient
     .from('orders')
-    .select('id, order_status')
+    .select('id, order_status, payment_status')
     .eq('id', orderId)
     .single()
 
   if (readError || !order) redirect(`/admin/commandes/${orderId}?error=order-not-found`)
 
+  if (order.payment_status !== 'paid') redirect(`/admin/commandes/${orderId}?error=payment-required`)
+
   if (order.order_status !== 'shipped') {
     redirect(`/admin/commandes/${orderId}?error=invalid-transition`)
   }
 
-  const { error } = await adminClient
+  const { data: updated, error } = await adminClient
     .from('orders')
     .update({ order_status: 'delivered' })
     .eq('id', orderId)
+    .eq('order_status', 'shipped')
+    .eq('payment_status', 'paid')
+    .select('id')
+    .maybeSingle()
 
   if (error) redirect(`/admin/commandes/${orderId}?error=status-update-failed`)
 
-  await sendOrderStatusEmailSafe(orderId, 'delivered')
+  if (!updated) redirect(`/admin/commandes/${orderId}?error=invalid-transition`)
+  after(() => sendOrderStatusEmailSafe(orderId, 'delivered').catch(() => console.warn('[orders] status notification unavailable')))
   revalidateOrderPaths(orderId)
   redirect(`/admin/commandes/${orderId}?success=delivered`)
 }
@@ -182,7 +155,7 @@ export async function cancelOrder(orderId: string): Promise<void> {
     redirect(`/admin/commandes/${orderId}?error=cancel-failed`)
   }
 
-  await sendOrderStatusEmailSafe(orderId, 'cancelled')
+  after(() => sendOrderStatusEmailSafe(orderId, 'cancelled').catch(() => console.warn('[orders] status notification unavailable')))
   revalidateOrderPaths(orderId)
   redirect(`/admin/commandes/${orderId}?success=cancelled`)
 }

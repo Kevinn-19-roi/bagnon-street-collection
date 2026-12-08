@@ -26,7 +26,11 @@ const successMessages: Record<string, string> = {
 
 const errorMessages: Record<string, string> = {
   'wave-rpc-missing': "La fonction de confirmation Wave n'est pas encore install\u00e9e dans Supabase. Veuillez appliquer la migration 006_payment_tracking_rpc.sql.",
-  'wave-confirm-failed': 'La confirmation Wave a \u00e9chou\u00e9. V\u00e9rifie la migration 006, le stock et la r\u00e9f\u00e9rence de transaction.',
+  'wave-confirm-failed': 'La confirmation a échoué. Vérifie la transaction dans Wave avant de réessayer.',
+  'wave-reference-required': 'Saisis la référence de la transaction reçue dans Wave Business.',
+  'wave-reference-used': 'Cette transaction Wave est déjà associée à une commande. Vérifie le reçu avant de continuer.',
+  'wave-stock': 'Le stock disponible a changé. Si le paiement a été reçu, traite ce cas avec l’équipe avant toute autre confirmation.',
+  'wave-already-confirmed': 'Le paiement de cette commande est déjà confirmé.',
   'payment-required': "Cette commande n'est pas encore pay\u00e9e. Confirme d'abord le paiement Wave avant exp\u00e9dition.",
   'invalid-transition': `Transition impossible. Le suivi doit passer par ${ORDER_TRACKING_STEPS.join(', puis ')}.`,
   'order-not-found': 'Commande introuvable.',
@@ -64,9 +68,9 @@ export default async function OrderDetailPage({
   if (!order) notFound()
 
   const stepIndex = trackingStepIndex(order.order_status)
-  const canConfirmWavePayment = order.payment_method === 'wave' && order.payment_status !== 'paid'
+  const canConfirmWavePayment = order.payment_method === 'wave' && order.payment_status === 'unpaid' && ['pending', 'confirmed'].includes(order.order_status)
   const canShip = order.payment_status === 'paid' && ['pending', 'confirmed'].includes(order.order_status)
-  const canDeliver = order.order_status === 'shipped'
+  const canDeliver = order.order_status === 'shipped' && order.payment_status === 'paid'
   const canCancel = order.order_status !== 'cancelled' && order.order_status !== 'delivered'
   const adminWhatsappUrl = buildWhatsappUrl(order.customer?.phone, buildAdminCustomerWhatsappMessage(order))
 
@@ -226,9 +230,10 @@ export default async function OrderDetailPage({
                   message="Confirmer ce paiement Wave apr\u00e8s v\u00e9rification dans le dashboard Wave ? Cette action d\u00e9cr\u00e9mente le stock."
                   style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
                 >
+                  <p style={{ color: '#C6C4C1', fontSize: 12, lineHeight: 1.6 }}>Dans Wave Business, vérifie que la transaction reçue est de <strong>{formatPrice(order.total)}</strong>. Copie sa référence ci-dessous.</p>
                   <label style={{ display: 'grid', gap: 6 }}>
                     <span style={labelStyle}>R\u00e9f\u00e9rence transaction Wave</span>
-                    <input name="provider_transaction_id" placeholder="Optionnel mais recommand\u00e9" style={{ width: '100%', background: '#0A0A0C', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 3, padding: '9px 12px', color: '#F2F1ED', fontSize: 13, outline: 'none', fontFamily: 'var(--font-display)' }} />
+                    <input name="provider_transaction_id" placeholder="Référence du reçu Wave" required minLength={3} maxLength={128} autoComplete="off" style={{ width: '100%', background: '#0A0A0C', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 3, padding: '9px 12px', color: '#F2F1ED', fontSize: 13, outline: 'none', fontFamily: 'var(--font-display)' }} />
                   </label>
                   <button type="submit" style={{ background: '#4CAF50', color: '#08110A', border: 'none', borderRadius: 3, padding: '11px', fontFamily: 'var(--font-display)', fontSize: 12, fontWeight: 700, letterSpacing: '.06em', textTransform: 'uppercase', cursor: 'pointer' }}>
                     Confirmer paiement Wave
