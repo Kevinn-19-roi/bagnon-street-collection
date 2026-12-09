@@ -5,15 +5,16 @@ import { useRouter } from 'next/navigation'
 import Button from '@/components/admin/ui/Button'
 import { createVideoItemsFromUrls } from '@/lib/actions/media'
 import { createClient } from '@/lib/supabase/client'
-import { isCompatibleVideoFile, MAX_VIDEO_UPLOAD_BYTES } from '@/lib/media/video'
+import { getVideoUploadMime, isCompatibleVideoFile, MAX_VIDEO_UPLOAD_BYTES, VIDEO_UPLOAD_ACCEPT } from '@/lib/media/video'
 
 type QueuedVideo = {
   id: string
   file: File
   progress: number
-  status: 'pret' | 'analyse' | 'poster' | 'upload-video' | 'upload-poster' | 'termine' | 'erreur'
+  status: 'pret' | 'analyse' | 'conversion' | 'poster' | 'upload-video' | 'upload-poster' | 'termine' | 'erreur'
   message?: string
   warning?: string
+  uploaded?: UploadedVideo
 }
 
 type UploadedVideo = {
@@ -50,7 +51,7 @@ function formatBytes(bytes: number) {
 }
 
 function isProcessing(status: QueuedVideo['status']) {
-  return status === 'analyse' || status === 'poster' || status === 'upload-video' || status === 'upload-poster'
+  return status === 'analyse' || status === 'conversion' || status === 'poster' || status === 'upload-video' || status === 'upload-poster'
 }
 
 function safeStorageName(file: File) {
@@ -96,7 +97,13 @@ export default function VideoCreateForm({ nextOrder }: { nextOrder: number }) {
     if (!files) return
 
     const next: QueuedVideo[] = []
-    for (const file of Array.from(files).slice(0, 6)) {
+    if (files.length > 6) {
+      if (inputRef.current) inputRef.current.value = ''
+      setItems([])
+      setMessage({ type: 'error', text: 'Choisis au maximum 6 vidéos à la fois.' })
+      return
+    }
+    for (const file of Array.from(files)) {
       const validation = isCompatibleVideoFile(file)
       next.push({
         id: crypto.randomUUID(),
@@ -119,32 +126,49 @@ export default function VideoCreateForm({ nextOrder }: { nextOrder: number }) {
     const uploaded: UploadedVideo[] = []
 
     for (const item of items) {
-      if (item.status === 'erreur') continue
+      if (item.uploaded) {
+        uploaded.push(item.uploaded)
+        continue
+      }
+      const mime = getVideoUploadMime(item.file)
+      if (!isCompatibleVideoFile(item.file).valid || !mime) continue
 
       try {
         setItems(current => current.map(currentItem => currentItem.id === item.id ? { ...currentItem, status: 'analyse', progress: 10, message: 'Analyse...' } : currentItem))
+        let prepared = { file: item.file, contentType: mime }
+        if (mime === 'video/quicktime' || mime === 'video/mp4') {
+          const { prepareVideoForUpload } = await import('@/lib/media/client-video-normalize')
+          setItems(current => current.map(entry => entry.id === item.id ? { ...entry, status: 'conversion', progress: 10 } : entry))
+          let lastProgress = 10
+          prepared = await prepareVideoForUpload(item.file, mime, fraction => {
+            const progress = 10 + Math.floor(Math.max(0, Math.min(1, fraction)) * 50)
+            if (progress <= lastProgress) return
+            lastProgress = progress
+            setItems(current => current.map(entry => entry.id === item.id ? { ...entry, progress } : entry))
+          })
+        }
         let posterBlob: Blob | null = null
         let posterWarning: string | undefined
 
         try {
-          setItems(current => current.map(currentItem => currentItem.id === item.id ? { ...currentItem, status: 'poster', progress: 25, message: 'Generation de la miniature...' } : currentItem))
+          setItems(current => current.map(currentItem => currentItem.id === item.id ? { ...currentItem, status: 'poster', progress: 65, message: 'Création de la miniature…' } : currentItem))
           const { generatePosterBlob } = await import('@/lib/media/client-video-poster')
-          posterBlob = await generatePosterBlob(item.file)
+          posterBlob = await generatePosterBlob(prepared.file)
         } catch {
-          posterWarning = 'La video a ete ajoutee, mais la miniature automatique n a pas pu etre generee.'
+          posterWarning = 'La miniature automatique n’a pas pu être créée.'
         }
 
-        setItems(current => current.map(currentItem => currentItem.id === item.id ? { ...currentItem, status: 'upload-video', progress: 55, message: 'Upload video...', warning: posterWarning } : currentItem))
-        const path = safeStorageName(item.file)
-        const { data, error } = await supabase.storage.from('banners').upload(path, item.file, {
+        setItems(current => current.map(currentItem => currentItem.id === item.id ? { ...currentItem, status: 'upload-video', progress: 75, message: 'Envoi de la vidéo…', warning: posterWarning } : currentItem))
+        const path = safeStorageName(prepared.file)
+        const { data, error } = await supabase.storage.from('banners').upload(path, prepared.file, {
           cacheControl: '3600',
-          contentType: item.file.type,
+          contentType: prepared.contentType,
           upsert: false,
         })
 
         if (error) {
           throw new Error(error.message.includes('mime') || error.message.includes('not allowed')
-            ? 'Supabase Storage refuse ce format. Verifie que le bucket banners accepte video/mp4, video/webm et video/ogg.'
+            ? 'Le site n’a pas accepté cette vidéo. Réessaie ou utilise un MP4 (H.264).'
             : error.message)
         }
 
@@ -152,7 +176,7 @@ export default function VideoCreateForm({ nextOrder }: { nextOrder: number }) {
         let posterPublicUrl: string | null = null
 
         if (posterBlob) {
-          setItems(current => current.map(currentItem => currentItem.id === item.id ? { ...currentItem, status: 'upload-poster', progress: 80, message: 'Upload miniature...', warning: posterWarning } : currentItem))
+          setItems(current => current.map(currentItem => currentItem.id === item.id ? { ...currentItem, status: 'upload-poster', progress: 90, message: 'Envoi de la miniature…', warning: posterWarning } : currentItem))
           const posterPath = safePosterStorageName(item.file)
           const { data: posterData, error: posterError } = await supabase.storage.from('banners').upload(posterPath, posterBlob, {
             cacheControl: '3600',
@@ -161,15 +185,16 @@ export default function VideoCreateForm({ nextOrder }: { nextOrder: number }) {
           })
 
           if (posterError) {
-            posterWarning = 'La video a ete ajoutee, mais l upload de la miniature a echoue.'
+            posterWarning = 'La miniature n’a pas pu être envoyée.'
           } else {
             const { data: posterPublicData } = supabase.storage.from('banners').getPublicUrl(posterData.path)
             posterPublicUrl = posterPublicData.publicUrl
           }
         }
 
-        uploaded.push({ videoUrl: publicData.publicUrl, posterUrl: posterPublicUrl })
-        setItems(current => current.map(currentItem => currentItem.id === item.id ? { ...currentItem, status: 'termine', progress: 100, message: 'Termine', warning: posterWarning } : currentItem))
+        const result = { videoUrl: publicData.publicUrl, posterUrl: posterPublicUrl }
+        uploaded.push(result)
+        setItems(current => current.map(currentItem => currentItem.id === item.id ? { ...currentItem, status: 'termine', progress: 100, message: 'Fichier prêt', warning: posterWarning, uploaded: result } : currentItem))
       } catch (error) {
         setItems(current => current.map(currentItem => currentItem.id === item.id ? {
           ...currentItem,
@@ -190,8 +215,20 @@ export default function VideoCreateForm({ nextOrder }: { nextOrder: number }) {
     setIsPending(true)
 
     try {
-      const uploadedVideos = items.length ? await uploadQueuedVideos() : []
       const manualUrl = videoUrl.trim()
+      if (items.length + Number(Boolean(manualUrl)) > 6) {
+        setMessage({ type: 'error', text: 'Tu peux ajouter jusqu’à 6 vidéos, lien direct compris.' })
+        return
+      }
+      if (items.some(item => !isCompatibleVideoFile(item.file).valid)) {
+        setMessage({ type: 'error', text: 'Retire ou remplace les fichiers incompatibles avant de continuer.' })
+        return
+      }
+      const uploadedVideos = items.length ? await uploadQueuedVideos() : []
+      if (uploadedVideos.length !== items.length) {
+        setMessage({ type: 'error', text: 'Rien n’a été ajouté à la galerie. Réessaie ou retire le fichier en erreur.' })
+        return
+      }
 
       if (!uploadedVideos.length && !manualUrl) {
         setMessage({ type: 'error', text: 'Ajoute une video ou une URL video directe.' })
@@ -245,11 +282,11 @@ export default function VideoCreateForm({ nextOrder }: { nextOrder: number }) {
       <label><span style={labelStyle}>Titre</span><input value={title} onChange={event => setTitle(event.target.value)} placeholder="Optionnel" style={inputStyle} disabled={isPending} /></label>
       <label><span style={labelStyle}>Legende</span><input value={caption} onChange={event => setCaption(event.target.value)} placeholder="Optionnel" style={inputStyle} disabled={isPending} /></label>
       <label>
-        <span style={labelStyle}>Importer jusqu a 6 videos</span>
-        <input ref={inputRef} type="file" multiple accept="video/mp4,video/webm,video/ogg" onChange={event => handleFiles(event.target.files)} style={inputStyle} disabled={isPending} />
+        <span style={labelStyle}>Importer jusqu’à 6 vidéos</span>
+        <input ref={inputRef} type="file" multiple accept={VIDEO_UPLOAD_ACCEPT} onChange={event => handleFiles(event.target.files)} style={inputStyle} disabled={isPending} />
       </label>
       <p style={{ color: '#94938E', fontSize: 11, lineHeight: 1.6 }}>
-        Formats compatibles : MP4 H.264/AAC, WebM ou Ogg. Maximum {maxSizeLabel} par fichier. Les fichiers MOV/iPhone HEVC sont refuses pour eviter une lecture cassee.
+        Vidéos iPhone (MOV), MP4, WebM ou Ogg · {maxSizeLabel} max. par fichier. Les vidéos sont préparées automatiquement si nécessaire.
       </p>
       {items.length > 0 && (
         <div style={{ display: 'grid', gap: 8 }}>
@@ -259,14 +296,15 @@ export default function VideoCreateForm({ nextOrder }: { nextOrder: number }) {
                 <span style={{ color: '#F2F1ED', fontSize: 12, overflowWrap: 'anywhere' }}>{item.file.name}</span>
                 <button type="button" onClick={() => removeItem(item.id)} disabled={isPending || isProcessing(item.status)} style={{ color: '#F2B8BE', fontFamily: 'var(--font-display)', fontSize: 10, textTransform: 'uppercase' }}>Retirer</button>
               </div>
-              <span style={{ color: '#94938E', fontSize: 11 }}>
+              <span role={item.status === 'erreur' ? 'alert' : 'status'} style={{ color: '#94938E', fontSize: 11 }}>
                 {formatBytes(item.file.size)} - {
-                  item.status === 'pret' ? 'Pret'
-                    : item.status === 'analyse' ? 'Analyse...'
-                      : item.status === 'poster' ? 'Generation de la miniature...'
-                        : item.status === 'upload-video' ? 'Upload video...'
-                          : item.status === 'upload-poster' ? 'Upload miniature...'
-                            : item.status === 'termine' ? 'Termine'
+                  item.status === 'pret' ? 'Prêt'
+                    : item.status === 'analyse' ? 'Analyse…'
+                      : item.status === 'conversion' ? 'Préparation de la vidéo…'
+                      : item.status === 'poster' ? 'Création de la miniature…'
+                        : item.status === 'upload-video' ? 'Envoi de la vidéo…'
+                          : item.status === 'upload-poster' ? 'Envoi de la miniature…'
+                            : item.status === 'termine' ? 'Fichier prêt'
                               : item.message
                 }
               </span>
