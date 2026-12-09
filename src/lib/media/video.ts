@@ -11,6 +11,27 @@ const BLOCKED_VIDEO_HOSTS = [
 ]
 
 export const ACCEPTED_VIDEO_MIME_TYPES = ['video/mp4', 'video/webm', 'video/ogg']
+export const VIDEO_UPLOAD_ACCEPT = 'video/mp4,video/webm,video/ogg,video/quicktime,.mp4,.mov,.webm,.ogg,.ogv,.m4v'
+
+const VIDEO_UPLOAD_MIME_BY_EXTENSION: Readonly<Record<string, string>> = {
+  mp4: 'video/mp4',
+  m4v: 'video/mp4',
+  mov: 'video/quicktime',
+  webm: 'video/webm',
+  ogg: 'video/ogg',
+  ogv: 'video/ogg',
+}
+
+export function getVideoUploadMime(file: Pick<File, 'name' | 'type'>): string | null {
+  const extension = /\.([^.]+)$/.exec(file.name)?.[1].toLowerCase()
+  const byExtension = extension ? VIDEO_UPLOAD_MIME_BY_EXTENSION[extension] : undefined
+  const declared = file.type.toLowerCase()
+  if (declared === 'video/quicktime' || byExtension === 'video/quicktime') return 'video/quicktime'
+  if (!declared || declared === 'application/octet-stream') return byExtension ?? null
+  if (ACCEPTED_VIDEO_MIME_TYPES.includes(declared)) return declared
+  if (declared === 'video/x-m4v' && byExtension === 'video/mp4') return byExtension
+  return null
+}
 export const MAX_VIDEO_UPLOAD_BYTES = 50 * 1024 * 1024
 
 export function isDirectVideoUrl(value?: string | null) {
@@ -32,26 +53,14 @@ export function isDirectVideoUrl(value?: string | null) {
 }
 
 export function isCompatibleVideoFile(file: File) {
-  const name = file.name.toLowerCase()
-  if (name.endsWith('.mov') || file.type === 'video/quicktime') {
-    return {
-      valid: false,
-      message: 'Ce format video n est pas compatible. Utilise une video MP4 encodee en H.264.',
-    }
-  }
-
-  if (!ACCEPTED_VIDEO_MIME_TYPES.includes(file.type)) {
-    return {
-      valid: false,
-      message: 'Format video incompatible. Utilise MP4, WebM ou Ogg.',
-    }
-  }
+  if (!file.size) return { valid: false, message: 'Le fichier vidéo est vide.' }
 
   if (file.size > MAX_VIDEO_UPLOAD_BYTES) {
-    return {
-      valid: false,
-      message: 'Video trop lourde. La limite actuelle est de 50 Mo par fichier.',
-    }
+    return { valid: false, message: 'Vidéo trop lourde. La limite est de 50 Mo par fichier.' }
+  }
+
+  if (!getVideoUploadMime(file)) {
+    return { valid: false, message: 'Choisis une vidéo iPhone/MOV, MP4, WebM ou Ogg.' }
   }
 
   return { valid: true, message: null }
