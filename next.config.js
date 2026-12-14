@@ -31,18 +31,9 @@ const nextConfig = {
     },
   },
   images: {
-    remotePatterns: [
-      {
-        protocol: 'https',
-        hostname: '*.supabase.co',
-      },
-      {
-        protocol: 'https',
-        hostname: '**',
-      },
-    ],
-    formats: ['image/avif', 'image/webp'],
-    minimumCacheTTL: 3600,
+    // Serve stored originals directly. A quota limit on the hosted optimizer
+    // must not turn newly uploaded product images into broken placeholders.
+    unoptimized: true,
   },
   async headers() {
     return [
