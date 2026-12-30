@@ -1,6 +1,6 @@
 # Cloudflare migration — DRAFT, not production-ready
 
-**Do not change DNS or deploy to production from this branch until all checks below pass.** Source was recovered and checked against 169 Git blob hashes; existing 9/9 tests passed after package/API changes and production dependency audit reported zero vulnerabilities in an earlier equivalent isolated workspace. Cloudflare build started on Next 16.5.2 / OpenNext 1.21.2 but the executor disconnected during compilation; completion, Worker preview and live CPU budget are NOT verified. Lockfile regeneration is pending after recovery; do not run npm ci until the second draft commit updates package-lock.json. Rerun tests and audit.
+**Do not change DNS or deploy to production from this branch until all checks below pass.** Source was recovered and checked against 169 Git blob hashes; existing 9/9 tests passed after package/API changes and production dependency audit reported zero vulnerabilities in an earlier equivalent isolated workspace. Cloudflare build started on Next 16.5.2 / OpenNext 1.21.2 but the executor disconnected during compilation; completion, Worker preview and live CPU budget are NOT verified. Lockfile regenerated from exact dependencies after recovery, rerun tests and audit.
 
 This project requires Cloudflare **Workers**, not static Pages. No paid bindings; cache defaults to dummy, fresh Supabase remains authoritative. Vercel Git deployment intentionally disabled on this branch so a preview is not triggered. Do not merge Vercel-specific config to main while keeping Vercel fallback.
 
