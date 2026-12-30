@@ -83,8 +83,8 @@ async function removeBannersFileIfSafe(urlValue?: string | null) {
 function refreshMedia(path: string) {
   revalidatePath(path)
   revalidatePath('/')
-  revalidateTag('home-media')
-  revalidateTag('site-settings')
+  revalidateTag('home-media', { expire: 0 })
+  revalidateTag('site-settings', { expire: 0 })
 }
 
 export async function createGalleryItem(formData: FormData): Promise<void> {

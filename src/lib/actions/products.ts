@@ -19,8 +19,8 @@ function refreshProductCaches(path?: string) {
   revalidatePath('/recherche')
   revalidatePath('/categorie/[slug]', 'page')
   revalidatePath('/collection/[slug]', 'page')
-  revalidateTag('home-products')
-  revalidateTag('site-products')
+  revalidateTag('home-products', { expire: 0 })
+  revalidateTag('site-products', { expire: 0 })
   if (path) revalidatePath(path)
 }
 
@@ -539,6 +539,6 @@ export async function deleteProductImage(imageId: string, productId: string): Pr
 
   revalidatePath(`/admin/produits/${productId}/modifier`)
   revalidatePath('/')
-  revalidateTag('home-products')
-  revalidateTag('site-products')
+  revalidateTag('home-products', { expire: 0 })
+  revalidateTag('site-products', { expire: 0 })
 }

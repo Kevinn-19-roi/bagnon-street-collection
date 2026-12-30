@@ -1,15 +1,8 @@
-import { FlatCompat } from '@eslint/eslintrc'
-import { dirname } from 'path'
-import { fileURLToPath } from 'url'
+import nextVitals from 'eslint-config-next/core-web-vitals'
 
-const __dirname = dirname(fileURLToPath(import.meta.url))
-const compat = new FlatCompat({ baseDirectory: __dirname })
-
-const eslintConfig = [
-  {
-    ignores: ['.next/**', 'node_modules/**'],
-  },
-  ...compat.extends('next/core-web-vitals'),
+export default [
+  ...nextVitals,
+  { ignores: ['.next/**', '.open-next/**', '.wrangler/**', 'node_modules/**', 'next-env.d.ts'] },
   {
     rules: {
       '@next/next/no-img-element': 'off',
@@ -19,5 +12,3 @@ const eslintConfig = [
     },
   },
 ]
-
-export default eslintConfig

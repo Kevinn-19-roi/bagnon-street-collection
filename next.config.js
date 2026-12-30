@@ -26,6 +26,7 @@ const securityHeaders = [
 const nextConfig = {
   poweredByHeader: false,
   experimental: {
+    cpus: 1,
     serverActions: {
       bodySizeLimit: '25mb',
     },

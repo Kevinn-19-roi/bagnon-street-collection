@@ -1,0 +1,13 @@
+# Cloudflare migration — DRAFT, not production-ready
+
+**Do not change DNS or deploy to production from this branch until all checks below pass.** Source was recovered and checked against 169 Git blob hashes; existing 9/9 tests passed after package/API changes and production dependency audit reported zero vulnerabilities in an earlier equivalent isolated workspace. Cloudflare build started on Next 16.5.2 / OpenNext 1.21.2 but the executor disconnected during compilation; completion, Worker preview and live CPU budget are NOT verified. Lockfile regeneration is pending after recovery; do not run npm ci until the second draft commit updates package-lock.json. Rerun tests and audit.
+
+This project requires Cloudflare **Workers**, not static Pages. No paid bindings; cache defaults to dummy, fresh Supabase remains authoritative. Vercel Git deployment intentionally disabled on this branch so a preview is not triggered. Do not merge Vercel-specific config to main while keeping Vercel fallback.
+
+## Setup and preflight
+- Worker name: bagnon-street-collection; Git integration only migration branch; no custom domain during verification.
+- Node 24; npm ci; npm run lint; npm run type-check; npm test; npm audit --omit=dev; npm run build:cloudflare; npx wrangler deploy --dry-run. Then inspect Cloudflare runtime preview with authorized account only.
+- Build variables: existing NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY. Public variables are baked into Next.js client. Runtime: same vars, NEXT_PUBLIC_SITE_URL=https://bagnon-street.com; secrets SUPABASE_SERVICE_ROLE_KEY, ORDER_TRACKING_SECRET (if present, preserve exactly), RESEND_API_KEY (if present); ADMIN_NOTIFICATION_EMAIL if configured. Never put secrets in Git or chat. Do not add DB or change schema.
+- Workers Free: 10ms CPU per request, 100000 dynamic requests per day across account. No generic CDN HTML caching of private/admin, checkout, order or server actions routes. Check real CPU/1102s on pages/flows; stop if budget insufficient rather than silently disabling functionality.
+- Smoke test homepage, boutique, product using existing slug, search, cart, livraison, sitemap.xml, robots.txt, photos. Check correct Supabase catalogue, canonical URLs, SSL, no 5xx. Unauthenticated admin redirects, valid owner login and read-only catalogue; no real order/payment/email in test. Synthetic fixtures for write paths.
+- Preserve original domain and Auth allowlist, checkout/Resend/order tracking. Only after validated preview and root authorization map custom domain and change necessary web DNS records; preserve MX/SPF/DKIM/DMARC, TXT, other records; verify TLS/www/canonical. Keep original Vercel settings for rollback.

@@ -2,3 +2,7 @@
 .next
 node_modules
 .env.local
+
+.open-next
+.wrangler
+.dev.vars*

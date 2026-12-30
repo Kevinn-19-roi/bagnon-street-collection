@@ -129,7 +129,7 @@ export async function updateSettings(formData: FormData): Promise<void> {
 
   revalidatePath('/admin/parametres')
   revalidatePath('/')
-  revalidateTag('site-settings')
+  revalidateTag('site-settings', { expire: 0 })
 }
 
 export async function getSettings() {
@@ -203,7 +203,7 @@ export async function updateDeliveryBaseSettings(formData: FormData): Promise<vo
 
   revalidatePath('/admin/parametres')
   revalidatePath('/checkout')
-  revalidateTag('site-settings')
+  revalidateTag('site-settings', { expire: 0 })
   adminSettingsRedirect('deliverySuccess=Tarifs livraison mis a jour')
 }
 

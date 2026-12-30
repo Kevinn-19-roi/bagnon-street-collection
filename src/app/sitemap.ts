@@ -4,7 +4,7 @@ import { generateSlug } from '@/lib/helpers/slugify'
 
 const SITE_URL = 'https://bagnon-street.com'
 
-export const revalidate = 3600
+export const dynamic = 'force-dynamic'
 
 type SitemapRecord = {
   slug: string
