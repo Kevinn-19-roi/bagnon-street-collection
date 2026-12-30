@@ -1,0 +1,64 @@
+name: Bagnon Cloudflare read-only pilot
+on:
+  push:
+    branches: [jarvis/cloudflare-workers-draft]
+    paths:
+      - '.github/workflows/cloudflare-pilot.yml'
+      - 'scripts/read-only-pilot.mjs'
+      - 'scripts/prepare-read-only-pilot.mjs'
+      - 'scripts/check-public-catalogue.mjs'
+      - 'src/lib/supabase/**'
+      - 'src/app/layout.tsx'
+  workflow_dispatch:
+    inputs:
+      deploy_pilot:
+        description: 'Publish separate read-only workers.dev pilot (explicit authorization only)'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: bagnon-readonly-pilot
+  cancel-in-progress: true
+jobs:
+  validate:
+    if: github.ref == 'refs/heads/jarvis/cloudflare-workers-draft'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      NODE_OPTIONS: --max-old-space-size=3072
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Validate config (public key only)
+        env:
+          CLOUDFLARE_BAGNON_CONFIG_JSON: ${{ secrets.CLOUDFLARE_BAGNON_CONFIG_JSON }}
+        run: node scripts/prepare-read-only-pilot.mjs
+      - name: Real public catalogue connectivity (read only)
+        run: node scripts/check-public-catalogue.mjs
+      - run: npm run type-check
+      - name: Build pilot (no deployment)
+        run: npm run build:cloudflare > /tmp/bagnon-pilot-build.log 2>&1 || { echo 'Pilot build failed; diagnostic withheld to prevent config disclosure'; exit 1; }
+      - name: Dry-run pilot packaging (no deployment)
+        run: npx wrangler deploy --config wrangler.pilot.json --dry-run --outdir .wrangler/pilot-dry-run > /tmp/bagnon-pilot-package.log 2>&1 || { echo 'Pilot packaging failed; diagnostic withheld'; exit 1; }
+      - name: Pilot smoke (synthetic network interception, no records or writes)
+        env:
+          PILOT_SMOKE: '1'
+        run: node scripts/cloudflare-smoke.mjs > /tmp/bagnon-pilot-smoke.log 2>&1 || { echo 'Pilot smoke failed; diagnostic withheld'; exit 1; }
+      - name: Publish isolated pilot only after manual approval
+        if: github.event_name == 'workflow_dispatch' && inputs.deploy_pilot == true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN" && test -n "$CLOUDFLARE_ACCOUNT_ID"
+          npx wrangler deploy --config wrangler.pilot.json > /tmp/bagnon-pilot-deploy.log 2>&1 || { echo 'Pilot deploy failed; diagnostic withheld'; exit 1; }
+          echo 'Isolated read-only pilot deployed. No DNS changes.'

@@ -42,7 +42,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           __html: `(function(){try{var t=localStorage.getItem('bsc-theme')||'light';document.documentElement.setAttribute('data-theme',t==='dark'?'dark':'light');}catch{}})();`
         }} />
       </head>
-      <body>{children}</body>
+      <body>{process.env.NEXT_PUBLIC_CF_READONLY_PILOT === '1' && <div role="status" style={{padding:'10px 16px',background:'#171717',color:'#fff',fontSize:'13px',textAlign:'center'}}>Aperçu technique Cloudflare · Catalogue en lecture seule · Aucune commande possible</div>}{children}</body>
     </html>
   )
 }
