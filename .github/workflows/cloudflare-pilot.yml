@@ -7,14 +7,10 @@ on:
       - 'scripts/read-only-pilot.mjs'
       - 'scripts/prepare-read-only-pilot.mjs'
       - 'scripts/check-public-catalogue.mjs'
+      - 'scripts/package-pilot-artifact.mjs'
       - 'src/lib/supabase/**'
       - 'src/app/layout.tsx'
   workflow_dispatch:
-    inputs:
-      deploy_pilot:
-        description: 'Publish separate read-only workers.dev pilot (explicit authorization only)'
-        type: boolean
-        default: false
 permissions:
   contents: read
 concurrency:
@@ -53,12 +49,21 @@ jobs:
         env:
           PILOT_SMOKE: '1'
         run: node scripts/cloudflare-smoke.mjs > /tmp/bagnon-pilot-smoke.log 2>&1 || { echo 'Pilot smoke failed; diagnostic withheld'; exit 1; }
-      - name: Publish isolated pilot only after manual approval
-        if: github.event_name == 'workflow_dispatch' && inputs.deploy_pilot == true
+      - name: Package strictly read-only portable artifact
+        run: node scripts/package-pilot-artifact.mjs
+      - name: Validate exact artifact deployment package (no binding or DNS)
+        run: npx wrangler deploy --config artifacts/bagnon-readonly-pilot/wrangler.json --dry-run --no-bundle --outdir /tmp/bagnon-portable-dry-run > /tmp/bagnon-portable-package.log 2>&1 || { echo 'Portable package invalid; diagnostic withheld'; exit 1; }
+      - name: Smoke test exact artifact without service bindings
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          test -n "$CLOUDFLARE_API_TOKEN" && test -n "$CLOUDFLARE_ACCOUNT_ID"
-          npx wrangler deploy --config wrangler.pilot.json > /tmp/bagnon-pilot-deploy.log 2>&1 || { echo 'Pilot deploy failed; diagnostic withheld'; exit 1; }
-          echo 'Isolated read-only pilot deployed. No DNS changes.'
+          PILOT_SMOKE: '1'
+          PILOT_ARTIFACT: '1'
+        run: node scripts/cloudflare-smoke.mjs > /tmp/bagnon-portable-smoke.log 2>&1 || { echo 'Portable artifact smoke failed; diagnostic withheld'; exit 1; }
+      - name: Verify artifact digest
+        run: cd artifacts/bagnon-readonly-pilot && sha256sum --quiet -c SHA256SUMS
+      - name: Upload portable read-only deployment artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: bagnon-readonly-pilot-${{ github.sha }}
+          path: artifacts/bagnon-readonly-pilot/
+          retention-days: 1
+          if-no-files-found: error

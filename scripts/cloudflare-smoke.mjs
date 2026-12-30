@@ -6,7 +6,8 @@ import fs from 'node:fs'
 import { Miniflare, kCurrentWorker, convertV4MiniflareOptions, Response } from 'miniflare'
 
 const pilot = process.env.PILOT_SMOKE === '1'
-const bundle = pilot ? '.wrangler/pilot-dry-run' : '.wrangler/dry-run'
+const artifact = process.env.PILOT_ARTIFACT === '1'
+const bundle = artifact ? 'artifacts/bagnon-readonly-pilot' : pilot ? '.wrangler/pilot-dry-run' : '.wrangler/dry-run'
 const target = pilot ? new URL(process.env.NEXT_PUBLIC_SUPABASE_URL).hostname : 'example.invalid'
 const workerName=pilot ? 'bagnon-street-readonly-pilot' : 'bagnon-street-collection'
 const files = fs.readdirSync(bundle)
@@ -30,9 +31,9 @@ const config = convertV4MiniflareOptions({
   scriptPath: path.resolve(bundle, entry),
   compatibilityDate:'2026-12-29',
   compatibilityFlags:['nodejs_compat','global_fetch_strictly_public'],
-  bindings:pilot ? {NEXT_PUBLIC_SUPABASE_URL:process.env.NEXT_PUBLIC_SUPABASE_URL,NEXT_PUBLIC_SUPABASE_ANON_KEY:process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,CF_READ_ONLY_PILOT:'1',NEXT_PUBLIC_CF_READONLY_PILOT:'1',NEXT_PUBLIC_SITE_URL:'https://bagnon-street.com'} : {NEXT_PUBLIC_SUPABASE_URL:'https://example.invalid',NEXT_PUBLIC_SUPABASE_ANON_KEY:'synthetic-anon-key-not-real',SUPABASE_SERVICE_ROLE_KEY:'synthetic-service-key-not-real',NEXT_PUBLIC_SITE_URL:'https://bagnon-street.com'},
-  assets:{directory:'.open-next/assets',binding:'ASSETS'},
-  serviceBindings:{WORKER_SELF_REFERENCE:kCurrentWorker},
+  bindings:artifact ? {NEXT_PUBLIC_SUPABASE_URL:process.env.NEXT_PUBLIC_SUPABASE_URL,NEXT_PUBLIC_SUPABASE_ANON_KEY:process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,CF_READ_ONLY_PILOT:'1'} : pilot ? {NEXT_PUBLIC_SUPABASE_URL:process.env.NEXT_PUBLIC_SUPABASE_URL,NEXT_PUBLIC_SUPABASE_ANON_KEY:process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,CF_READ_ONLY_PILOT:'1',NEXT_PUBLIC_CF_READONLY_PILOT:'1',NEXT_PUBLIC_SITE_URL:'https://bagnon-street.com'} : {NEXT_PUBLIC_SUPABASE_URL:'https://example.invalid',NEXT_PUBLIC_SUPABASE_ANON_KEY:'synthetic-anon-key-not-real',SUPABASE_SERVICE_ROLE_KEY:'synthetic-service-key-not-real',NEXT_PUBLIC_SITE_URL:'https://bagnon-street.com'},
+  assets:{directory:artifact ? 'artifacts/bagnon-readonly-pilot/assets' : '.open-next/assets',binding:'ASSETS'},
+  ...(artifact ? {} : {serviceBindings:{WORKER_SELF_REFERENCE:kCurrentWorker}}),
   outboundService: async request => {
     const url = new URL(request.url)
     if(url.hostname!==target || !['GET','HEAD'].includes(request.method)) {
