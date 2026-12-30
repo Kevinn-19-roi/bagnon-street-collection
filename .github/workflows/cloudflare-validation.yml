@@ -44,3 +44,5 @@ jobs:
       - run: npm run build:cloudflare
       - name: Worker packaging (no deployment)
         run: npx wrangler deploy --dry-run --outdir .wrangler/dry-run
+      - name: Synthetic Worker smoke (no network or writes)
+        run: node scripts/cloudflare-smoke.mjs

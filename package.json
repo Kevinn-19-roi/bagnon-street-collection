@@ -14,6 +14,7 @@
     "deploy:cloudflare": "opennextjs-cloudflare deploy"
   },
   "dependencies": {
+    "@opennextjs/cloudflare": "1.21.2",
     "@supabase/ssr": "^0.6.1",
     "@supabase/supabase-js": "^2.49.0",
     "bcryptjs": "^2.4.3",
@@ -25,8 +26,7 @@
     "sharp": "0.35.6",
     "slugify": "^1.6.6",
     "zod": "4.6.7",
-    "zustand": "5.0.3",
-    "@opennextjs/cloudflare": "1.21.2"
+    "zustand": "5.0.3"
   },
   "devDependencies": {
     "@types/bcryptjs": "^2.4.6",
@@ -35,6 +35,7 @@
     "@types/react-dom": "^19.0.0",
     "eslint": "^9.0.0",
     "eslint-config-next": "16.5.2",
+    "miniflare": "5.20261217.1",
     "typescript": "^5.7.0",
     "wrangler": "4.177.0"
   },
