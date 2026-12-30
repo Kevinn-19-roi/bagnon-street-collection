@@ -1,5 +1,5 @@
 'use client'
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import Image from 'next/image'
@@ -32,14 +32,8 @@ const NAV = [
   }
 ]
 
-export default function Sidebar() {
-  const pathname = usePathname()
-  const [open, setOpen] = useState(false)
-
-  // Close sidebar on route change
-  useEffect(() => { setOpen(false) }, [pathname])
-
-  const SidebarContent = () => (
+function SidebarContent({ pathname, onClose }: { pathname: string; onClose: () => void }) {
+  return (
     <aside style={{
       width: 240, height: '100%',
       background: '#0A0A0C',
@@ -56,7 +50,7 @@ export default function Sidebar() {
           <span style={{ fontFamily: 'var(--font-display)', fontSize: 13, fontWeight: 700, letterSpacing: '.05em', color: '#F2F1ED' }}>BSC Admin</span>
         </div>
         {/* Close button on mobile */}
-        <button onClick={() => setOpen(false)} style={{ background: 'none', border: 'none', color: '#4D4D52', cursor: 'pointer', padding: 4, display: 'flex' }} className="sidebar-close">
+        <button onClick={onClose} style={{ background: 'none', border: 'none', color: '#4D4D52', cursor: 'pointer', padding: 4, display: 'flex' }} className="sidebar-close">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
       </div>
@@ -91,6 +85,16 @@ export default function Sidebar() {
       </nav>
     </aside>
   )
+}
+
+export default function Sidebar() {
+  const pathname = usePathname()
+  return <SidebarForPath key={pathname} pathname={pathname} />
+}
+
+function SidebarForPath({ pathname }: { pathname: string }) {
+  const [open, setOpen] = useState(false)
+  const onClose = () => setOpen(false)
 
   return (
     <>
@@ -109,7 +113,7 @@ export default function Sidebar() {
 
       {/* Desktop sidebar */}
       <div className="sidebar-desktop" style={{ display: 'flex', flexShrink: 0, position: 'sticky', top: 0, height: '100vh' }}>
-        <SidebarContent />
+        <SidebarContent pathname={pathname} onClose={onClose} />
       </div>
 
       {/* Mobile hamburger button */}
@@ -136,7 +140,7 @@ export default function Sidebar() {
         <div className="sidebar-mobile-overlay" style={{ position: 'fixed', inset: 0, zIndex: 300, display: 'flex' }}>
           <div onClick={() => setOpen(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', backdropFilter: 'blur(4px)' }} />
           <div style={{ position: 'relative', zIndex: 301, height: '100vh', flexShrink: 0 }}>
-            <SidebarContent />
+            <SidebarContent pathname={pathname} onClose={onClose} />
           </div>
         </div>
       )}

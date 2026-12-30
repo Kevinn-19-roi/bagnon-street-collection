@@ -1,0 +1,46 @@
+name: Cloudflare migration validation
+
+on:
+  push:
+    branches: [jarvis/cloudflare-workers-draft]
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/cloudflare-validation.yml'
+      - 'open-next.config.ts'
+      - 'wrangler.jsonc'
+      - 'package*.json'
+      - 'src/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bagnon-cf-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_PUBLIC_SUPABASE_URL: https://example.invalid
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: synthetic-anon-key-not-real
+      SUPABASE_SERVICE_ROLE_KEY: synthetic-service-key-not-real
+      NEXT_PUBLIC_SITE_URL: https://bagnon-street.com
+      NODE_OPTIONS: --max-old-space-size=3072
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run lint
+      - run: npm run type-check
+      - run: npm test
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm run build:cloudflare
+      - name: Worker packaging (no deployment)
+        run: npx wrangler deploy --dry-run --outdir .wrangler/dry-run

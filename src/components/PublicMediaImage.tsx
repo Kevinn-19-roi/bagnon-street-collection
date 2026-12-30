@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { CSSProperties } from 'react'
 import Image from 'next/image'
 
@@ -27,7 +27,11 @@ function isProbablyImageUrl(src?: string | null) {
   }
 }
 
-export default function PublicMediaImage({
+export default function PublicMediaImage(props: Props) {
+  return <MediaImageForSource key={props.src || ""} {...props} />
+}
+
+function MediaImageForSource({
   src,
   alt,
   fill,
@@ -41,9 +45,6 @@ export default function PublicMediaImage({
   const [failed, setFailed] = useState(false)
   const valid = isProbablyImageUrl(src)
 
-  useEffect(() => {
-    setFailed(false)
-  }, [src])
 
   if (!valid || failed) {
     return (

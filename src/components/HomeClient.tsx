@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { Product, CATEGORIES } from '@/lib/products'
@@ -235,17 +235,27 @@ function MobileMenu({ open, onClose, currentUser }: { open: boolean; onClose: ()
   )
 }
 
+function getTheme(): 'dark' | 'light' {
+  return document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light'
+}
+
+function getServerTheme(): 'light' {
+  return 'light'
+}
+
+function subscribeTheme(callback: () => void) {
+  const observer = new MutationObserver(callback)
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+  return () => observer.disconnect()
+}
+
 function Navbar({ onMenuOpen, currentUser }: { onMenuOpen: () => void; currentUser?: CurrentUser | null }) {
-  const [theme, setTheme] = useState<'dark' | 'light'>('light')
+  const theme = useSyncExternalStore(subscribeTheme, getTheme, getServerTheme)
   const [scrolled, setScrolled] = useState(false)
   const count = useCart(s => s.count)
   const toggleCart = useCart(s => s.toggleCart)
 
   useEffect(() => {
-    const saved = localStorage.getItem('bsc-theme') as 'dark' | 'light' | null
-    const initial = saved || 'light'
-    setTheme(initial)
-    document.documentElement.setAttribute('data-theme', initial)
     const handler = () => setScrolled(window.scrollY > 32)
     window.addEventListener('scroll', handler, { passive: true })
     return () => window.removeEventListener('scroll', handler)
@@ -253,9 +263,8 @@ function Navbar({ onMenuOpen, currentUser }: { onMenuOpen: () => void; currentUs
 
   function toggleTheme() {
     const next = theme === 'dark' ? 'light' : 'dark'
-    setTheme(next)
-    localStorage.setItem('bsc-theme', next)
     document.documentElement.setAttribute('data-theme', next)
+    try { localStorage.setItem('bsc-theme', next) } catch { /* Theme still applies for this session. */ }
   }
 
   const navLinkStyle = { fontFamily: 'var(--font-display)', fontSize: 11, fontWeight: 800, letterSpacing: '.08em', textTransform: 'uppercase' as const, color: 'var(--text2)', padding: '9px 10px', whiteSpace: 'nowrap' as const }
