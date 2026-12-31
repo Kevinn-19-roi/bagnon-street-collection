@@ -32,7 +32,7 @@ export function createBagnonCataloguePoc(config,fetcher=fetch){
    const r=await fetcher(q,{method:"GET",headers:h,cache:"no-store",redirect:"error",signal:AbortSignal.timeout(10000)});
    if(r.status!==200&&r.status!==206)return reply({error:"Catalogue indisponible"},503);
    const data=await r.json(),range=r.headers.get("content-range")||"",total=Number(range.split("/").at(-1));
-   if(!Array.isArray(data)||data.length>per||!/^([0-9]+-[0-9]+|\\*)\\/[0-9]+$/.test(range)||!Number.isInteger(total)||total<0)return reply({error:"Catalogue indisponible"},503);
+   if(!Array.isArray(data)||data.length>per||range.split("/").length!==2||!/^[0-9]+$/.test(range.split("/")[1])||!Number.isInteger(total)||total<0)return reply({error:"Catalogue indisponible"},503);
    return reply({data:data.map(card),total,page:n,per_page:per,total_pages:Math.ceil(total/per)});
   }catch{return reply({error:"Catalogue indisponible"},503)}
  };
