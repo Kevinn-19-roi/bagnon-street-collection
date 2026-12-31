@@ -1,5 +1,6 @@
 import HomeClient from '@/components/HomeClient'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { createPublicCatalogueClient } from '@/lib/supabase/public-catalogue'
 import { createClient } from '@/lib/supabase/server'
 import { unstable_cache } from 'next/cache'
 import { cookies } from 'next/headers'
@@ -9,7 +10,7 @@ export const dynamic = 'force-dynamic'
 export const metadata = { alternates: { canonical: '/' } }
 
 const getHomeProducts = unstable_cache(async () => {
-  const adminClient = createAdminClient()
+  const adminClient = createPublicCatalogueClient()
 
   const { data } = await adminClient
     .from('products')
@@ -88,7 +89,7 @@ async function getCurrentUser() {
 
 const getSiteSettings = unstable_cache(async () => {
   try {
-    const adminClient = createAdminClient()
+    const adminClient = createPublicCatalogueClient()
     const { data } = await adminClient
       .from('site_settings')
       .select('*')
@@ -103,7 +104,7 @@ const getSiteSettings = unstable_cache(async () => {
 
 const getHomeMarqueeItems = unstable_cache(async () => {
   try {
-    const adminClient = createAdminClient()
+    const adminClient = createPublicCatalogueClient()
     const [categoriesRes, collectionsRes] = await Promise.all([
       adminClient.from('categories').select('name, slug').eq('active', true).order('display_order', { ascending: true }).limit(8),
       adminClient.from('collections').select('name, slug').eq('active', true).order('created_at', { ascending: false }).limit(6),
