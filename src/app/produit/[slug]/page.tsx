@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { unstable_cache } from 'next/cache'
 import { cache } from 'react'
-import { createAdminClient } from '@/lib/supabase/admin'
+import { createPublicCatalogueClient } from '@/lib/supabase/public-catalogue'
 import { formatPrice } from '@/lib/helpers/slugify'
 import { canonicalProductSlug } from '@/lib/helpers/product-url'
 import ProductMediaGallery from '@/components/product/ProductMediaGallery'
@@ -39,7 +39,7 @@ type LoadedProduct = {
 
 const getProductByStoredSlug = cache(async (storedSlug: string): Promise<Product | null> => {
   if (!storedSlug.trim()) return null
-  const adminClient = createAdminClient()
+  const adminClient = createPublicCatalogueClient()
   const { data, error } = await adminClient
     .from('products')
     .select(PRODUCT_SELECT)
@@ -52,7 +52,7 @@ const getProductByStoredSlug = cache(async (storedSlug: string): Promise<Product
 })
 
 const getProductSlugIndex = unstable_cache(async (): Promise<Array<{ slug: string; name: string | null }>> => {
-  const adminClient = createAdminClient()
+  const adminClient = createPublicCatalogueClient()
   const { data, error } = await adminClient
     .from('products')
     .select('slug, name')
@@ -70,7 +70,7 @@ async function getStoredSlugFromCanonical(canonicalSlug: string) {
 
 const getSiteSettings = unstable_cache(async (): Promise<Pick<SiteSettings, 'shipping_cost' | 'free_shipping_from'> | null> => {
   try {
-    const adminClient = createAdminClient()
+    const adminClient = createPublicCatalogueClient()
     const { data } = await adminClient
       .from('site_settings')
       .select('shipping_cost, free_shipping_from')
@@ -84,7 +84,7 @@ const getSiteSettings = unstable_cache(async (): Promise<Pick<SiteSettings, 'shi
 }, ['product-site-settings'], { revalidate: 300, tags: ['site-settings'] })
 
 const getSimilarProducts = unstable_cache(async (productId: string, collectionId?: string | null, categoryId?: string | null) => {
-  const adminClient = createAdminClient()
+  const adminClient = createPublicCatalogueClient()
   const related: Product[] = []
   const seen = new Set<string>([productId])
 
