@@ -2,6 +2,7 @@ import HomeClient from '@/components/HomeClient'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import { unstable_cache } from 'next/cache'
+import { cookies } from 'next/headers'
 import { getActiveGalleryItems, getActiveVideoItems } from '@/lib/database/media'
 
 export const dynamic = 'force-dynamic'
@@ -42,6 +43,9 @@ const getHomeProducts = unstable_cache(async () => {
 
 async function getCurrentUser() {
   try {
+    // No stored session can exist when the browser sent no cookies.
+    // Keep full Supabase verification for every other request.
+    if ((await cookies()).getAll().length === 0) return null
     const supabase = await createClient()
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return null
