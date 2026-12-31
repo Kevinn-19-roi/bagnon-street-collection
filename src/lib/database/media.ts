@@ -1,11 +1,12 @@
 import { unstable_cache } from 'next/cache'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { createPublicCatalogueClient } from '@/lib/supabase/public-catalogue'
 import { isDirectVideoUrl } from '@/lib/media/video'
 import type { GalleryItem, VideoItem } from '@/types/database'
 
 export const getActiveGalleryItems = unstable_cache(async (): Promise<GalleryItem[]> => {
   try {
-    const adminClient = createAdminClient()
+    const adminClient = createPublicCatalogueClient()
     const { data } = await adminClient
       .from('gallery_items')
       .select('*')
@@ -22,7 +23,7 @@ export const getActiveGalleryItems = unstable_cache(async (): Promise<GalleryIte
 
 export const getActiveVideoItems = unstable_cache(async (): Promise<VideoItem[]> => {
   try {
-    const adminClient = createAdminClient()
+    const adminClient = createPublicCatalogueClient()
     const { data } = await adminClient
       .from('video_items')
       .select('*')
