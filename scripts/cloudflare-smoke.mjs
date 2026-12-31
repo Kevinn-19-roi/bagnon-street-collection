@@ -23,6 +23,7 @@ const product = {
 }
 const category = {id:'synthetic-category', slug:'accessoires', name:'Accessoires', active:true, display_order:1, created_at:'2026-01-01T00:00:00Z'}
 let subrequests=0
+const productReads=[]
 const unexpectedRequests=[]
 const config = convertV4MiniflareOptions({
   name: workerName,
@@ -46,6 +47,7 @@ const config = convertV4MiniflareOptions({
     const table = url.pathname.split('/').at(-1)
     let rows = table === 'products' ? [product] : table === 'categories' ? [category] : []
     if (table === 'products') {
+      productReads.push(url.searchParams.get('slug'))
       if (url.searchParams.get('slug') && url.searchParams.get('slug') !== 'eq.article-synthetique') rows=[]
       if (url.searchParams.get('id') === 'neq.'+product.id) rows=[]
     }
@@ -70,6 +72,21 @@ try {
    if(marker) assert.ok(String(body).includes(marker),url+' missing '+marker)
    if(pilot) { assert.equal(res.headers.get('x-robots-tag'),'noindex, nofollow, noarchive'); assert.ok(res.headers.get('cache-control')?.includes('no-store')); assert.equal(res.headers.get('set-cookie'),null) }
    console.log('PASS',res.status,url)
+ }
+ if(!pilot) {
+   // Fresh detail request with changing stock and price: no cached HTML or
+   // stale Supabase rows; metadata and page share one exact product read.
+   const oldPrice=product.price, oldStock=product.stock;
+   product.price=18500;product.stock=0;productReads.length=0;
+   const t=performance.now();
+   const res=await mf.dispatchFetch('https://bagnon-street.com/produit/article-synthetique?fresh=1',{redirect:'manual'});
+   const html=await res.text();
+   assert.equal(res.status,200);
+   assert.ok(html.includes('"price":18500') || /18[\s\u202f\u00a0]500/.test(html),'fresh price not reflected');
+   assert.ok(html.includes('https://schema.org/OutOfStock'),'fresh stock not reflected');
+   assert.equal(productReads.filter(x=>x==='eq.article-synthetique').length,1,'SEO/page duplicated detail query');
+   console.log('Fresh authoritative price/stock, one exact row fetch; local wall ms',Math.round(performance.now()-t));
+   product.price=oldPrice;product.stock=oldStock;
  }
  // A trigger-based Miniflare V5 route directly enters the user Worker, while
  // production's assets-first router serves static files before the worker.
