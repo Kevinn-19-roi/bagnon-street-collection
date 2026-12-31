@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
-import { createAdminClient } from '@/lib/supabase/admin'
+import { createPublicCatalogueClient } from '@/lib/supabase/public-catalogue'
 import { getProducts } from '@/lib/database/products'
 import PublicProductListing from '@/components/product/PublicProductListing'
 import type { Collection } from '@/types/database'
@@ -13,7 +13,7 @@ type CollectionPageProps = {
 }
 
 async function getCollection(slug: string): Promise<Collection | null> {
-  const adminClient = createAdminClient()
+  const adminClient = createPublicCatalogueClient()
   const { data } = await adminClient
     .from('collections')
     .select('*')
