@@ -2,7 +2,7 @@ name: bagnon Cloudflare full production candidate (no deployment)
 on:
   push:
     branches: [jarvis/cloudflare-production-candidate]
-    paths: ['.github/workflows/cloudflare-production-candidate.yml']
+    paths: ['.github/workflows/cloudflare-production-candidate.yml', 'package.json', 'package-lock.json']
   workflow_dispatch:
 permissions:
   contents: read
