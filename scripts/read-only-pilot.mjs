@@ -16,7 +16,7 @@ function guard(res,canIndex=false) {
  return new Response(res.body,{status:res.status,statusText:res.statusText,headers})
 }
 function unavailable(){return guard(new Response(maintenance,{status:503,headers:{'content-type':'text/html; charset=utf-8','retry-after':'3600'}}))}
-export default {async fetch(request,env,ctx){
+const emergencyWorker={async fetch(request,env,ctx){
  if(!['GET','HEAD'].includes(request.method))return guard(new Response('Catalogue temporairement en lecture seule',{status:405,headers:{Allow:'GET, HEAD'}}))
  const url=new URL(request.url),apex=url.origin===ORIGIN
  if(env.CF_READ_ONLY_PILOT!=='1'||env.SUPABASE_SERVICE_ROLE_KEY)return unavailable()
@@ -33,3 +33,5 @@ export default {async fetch(request,env,ctx){
  for(const key of [...headers.keys()])if(key==='cookie'||key==='authorization'||key==='next-action'||key.startsWith('x-middleware-')||key.startsWith('x-nextjs-')||key.startsWith('x-forwarded-'))headers.delete(key)
  return guard(await app.fetch(new Request(url,{method:request.method,headers}),env,ctx),apex&&(indexed.has(url.pathname)||dynamic.test(url.pathname)))
 }}
+
+export default emergencyWorker

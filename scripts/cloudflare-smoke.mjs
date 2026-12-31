@@ -7,9 +7,9 @@ import { Miniflare, kCurrentWorker, convertV4MiniflareOptions, Response } from '
 
 const pilot = process.env.PILOT_SMOKE === '1'
 const artifact = process.env.PILOT_ARTIFACT === '1'
-const bundle = artifact ? 'artifacts/bagnon-emergency-catalogue' : pilot ? '.wrangler/pilot-dry-run' : '.wrangler/dry-run'
+const bundle = artifact ? 'artifacts/bagnon-emergency-whatsapp' : pilot ? '.wrangler/pilot-dry-run' : '.wrangler/dry-run'
 const target = pilot ? new URL(process.env.NEXT_PUBLIC_SUPABASE_URL).hostname : 'example.invalid'
-const workerName=pilot ? 'bagnon-street-emergency-catalogue' : 'bagnon-street-collection'
+const workerName=pilot ? 'bagnon-street-emergency-whatsapp' : 'bagnon-street-collection'
 const files = fs.readdirSync(bundle)
 const entry = files.find(file => file === 'worker.js') || files.find(file => /\.(?:m?js)$/.test(file) && !file.endsWith('.map'))
 assert.ok(entry, 'Worker dry-run bundle required')
@@ -19,7 +19,7 @@ const product = {
   price: 12000, old_price: null, stock: 7, active: true, featured: true, new_arrival: true, on_sale: false,
   created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z',
   category_id: 'synthetic-category', collection_id: null, category: { id:'synthetic-category', name:'Accessoires', slug:'accessoires' }, collection: null,
-  images: [{id:'synthetic-image', image_url:'/products/bag-camo-blue.jpg', display_order:0}], sizes: [], colors: [],
+  images: [{id:'synthetic-image', image_url:'/products/bag-camo-blue.jpg', display_order:0}], sizes: [{id:'fixture-size-m',size:'M',stock:2},{id:'fixture-size-l',size:'L',stock:0}], colors: [{id:'fixture-black',color_name:'Noir',color_hex:'#000000',stock:2},{id:'fixture-white',color_name:'Blanc',color_hex:'#ffffff',stock:0}],
 }
 const category = {id:'synthetic-category', slug:'accessoires', name:'Accessoires', active:true, display_order:1, created_at:'2026-01-01T00:00:00Z'}
 let subrequests=0
@@ -32,7 +32,7 @@ const config = convertV4MiniflareOptions({
   compatibilityDate:'2026-12-29',
   compatibilityFlags:['nodejs_compat','global_fetch_strictly_public'],
   bindings:artifact ? {NEXT_PUBLIC_SUPABASE_URL:process.env.NEXT_PUBLIC_SUPABASE_URL,NEXT_PUBLIC_SUPABASE_ANON_KEY:process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,CF_READ_ONLY_PILOT:'1'} : pilot ? {NEXT_PUBLIC_SUPABASE_URL:process.env.NEXT_PUBLIC_SUPABASE_URL,NEXT_PUBLIC_SUPABASE_ANON_KEY:process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,CF_READ_ONLY_PILOT:'1',NEXT_PUBLIC_CF_READONLY_PILOT:'1',NEXT_PUBLIC_SITE_URL:'https://bagnon-street.com'} : {NEXT_PUBLIC_SUPABASE_URL:'https://example.invalid',NEXT_PUBLIC_SUPABASE_ANON_KEY:'synthetic-anon-key-not-real',SUPABASE_SERVICE_ROLE_KEY:'synthetic-service-key-not-real',NEXT_PUBLIC_SITE_URL:'https://bagnon-street.com'},
-  assets:{directory:artifact ? 'artifacts/bagnon-emergency-catalogue/assets' : '.open-next/assets',binding:'ASSETS'},
+  assets:{directory:artifact ? 'artifacts/bagnon-emergency-whatsapp/assets' : '.open-next/assets',binding:'ASSETS'},
   ...(artifact ? {} : {serviceBindings:{WORKER_SELF_REFERENCE:kCurrentWorker}}),
   outboundService: async request => {
     const url = new URL(request.url)
@@ -45,7 +45,7 @@ const config = convertV4MiniflareOptions({
     if (url.pathname === '/auth/v1/user') return Response.json({message:'Auth session missing'}, {status:401})
     assert.ok(url.pathname.startsWith('/rest/v1/'), `Unexpected mock pathname: ${url.pathname}`)
     const table = url.pathname.split('/').at(-1)
-    let rows = table === 'products' ? [product] : table === 'categories' ? [category] : []
+    let rows = table === 'products' ? [product] : table === 'categories' ? [category] : table === 'site_settings' ? [{whatsapp:'+225 07 78 08 89 17',shipping_cost:2500,free_shipping_from:50000}] : []
     if (table === 'products') {
       if (url.searchParams.get('slug') && url.searchParams.get('slug') !== 'eq.article-synthetique') rows=[]
       if (url.searchParams.get('id') === 'neq.'+product.id) rows=[]
@@ -84,6 +84,61 @@ try {
    assert.ok(res.headers.get('content-type')?.startsWith('image/'),asset)
    assert.ok((await res.arrayBuffer()).byteLength>1000,asset)
    console.log('PASS asset binding',res.status,asset)
+ }
+
+ if(pilot&&artifact&&process.env.BSC_BROWSER_TEST==='1'){
+   const {chromium}=await import(process.env.BSC_PLAYWRIGHT_MODULE)
+   const browser=await chromium.launch({headless:true})
+   try{
+     for(const [name,width,height] of [['mobile',390,844],['desktop',1440,900]]){
+       const ctx=await browser.newContext({viewport:{width,height},isMobile:name==='mobile',hasTouch:name==='mobile',deviceScaleFactor:1,serviceWorkers:'block'})
+       const allRequests=[]
+       await ctx.route('**/*',async route=>{
+         const req=route.request(), u=new URL(req.url())
+         if(u.origin!=='https://bagnon-street.com'||!['GET','HEAD'].includes(req.method())) { allRequests.push(req.method()+' '+u.origin); return route.abort() }
+         const response=await mf.dispatchFetch(req.url(),{method:req.method(),headers:req.headers(),redirect:'manual'})
+         const headers=Object.fromEntries(response.headers)
+         delete headers['content-encoding']; delete headers['content-length']; delete headers['transfer-encoding']
+         const body=Buffer.from(await response.arrayBuffer())
+         return route.fulfill({status:response.status,headers,body})
+       })
+       const page=await ctx.newPage()
+       try{
+         await page.goto('https://bagnon-street.com/produit/article-synthetique',{waitUntil:'networkidle',timeout:30000})
+         const panel=page.getByTestId('emergency-product-inquiry'), title=page.getByRole('heading',{name:'Article synthétique BSC',exact:true})
+         await title.waitFor({state:'visible',timeout:20000})
+         await panel.waitFor({state:'visible',timeout:20000})
+         const unavailable=panel.getByRole('button',{name:'Demander cet article sur WhatsApp'})
+         assert.ok(await unavailable.isDisabled(),'Unselected variants must not open WhatsApp')
+         await panel.getByRole('button',{name:'M',exact:true}).click()
+         await panel.getByRole('button',{name:'Noir',exact:true}).click()
+         await panel.getByRole('spinbutton',{name:'Quantité souhaitée'}).fill('2')
+         const inquiry=panel.getByRole('link',{name:'Demander cet article sur WhatsApp'})
+         await inquiry.waitFor({state:'visible',timeout:20000})
+         const parsed=new URL(await inquiry.getAttribute('href'))
+         assert.equal(parsed.origin,'https://wa.me')
+         assert.equal(parsed.pathname,'/2250778088917')
+         assert.equal(await inquiry.getAttribute('target'),'_blank')
+         assert.equal(await inquiry.getAttribute('rel'),'noopener noreferrer')
+         const msg=parsed.searchParams.get('text')
+         for(const mark of ['Article synthétique BSC',(12000).toLocaleString('fr-FR')+' FCFA','Taille souhaitée : M','Couleur souhaitée : Noir','Quantité souhaitée : 2','https://bagnon-street.com/produit/article-synthetique','confirmer la disponibilité'])assert.ok(msg.includes(mark),'Missing enquiry field')
+         assert.doesNotMatch(msg,/Nom du client|Téléphone :|Adresse :|Commande :|Paiement confirmé|Payé :/i)
+         assert.equal(await panel.getByRole('button',{name:'Ajouter au panier'}).count(),0)
+         assert.ok(await page.getByText('Disponibilité à confirmer',{exact:true}).isVisible())
+         assert.ok(await page.getByText('Le stock sera confirmé directement par la boutique.',{exact:true}).isVisible())
+         const size=await inquiry.boundingBox()
+         assert.ok(size&&size.width>=200&&size.height>=48&&size.x>=0&&size.x+size.width<=width+1,'CTA must fit viewport')
+         const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1)
+         assert.equal(overflow,false,'Horizontal overflow')
+         // A previous zero-stock option is still a request: no guarantee or purchase.
+         await panel.getByRole('button',{name:'L',exact:true}).click()
+         const later=new URL(await inquiry.getAttribute('href'))
+         assert.ok(later.searchParams.get('text').includes('Taille souhaitée : L'))
+         assert.equal(allRequests.some(entry=>entry.includes('https://wa.me')),false,'No WhatsApp navigation or sending performed')
+         console.log('PASS',name,width+'px','responsive public enquiry, variants, price, exact official destination, no send')
+       }finally{await ctx.close()}
+     }
+   }finally{await browser.close()}
  }
  assert.deepEqual(unexpectedRequests,[])
  assert.ok(subrequests>0,'Expected synthetic Supabase reads')

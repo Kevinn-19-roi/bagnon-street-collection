@@ -7,6 +7,8 @@ import { formatPrice } from '@/lib/helpers/slugify'
 import { canonicalProductSlug } from '@/lib/helpers/product-url'
 import ProductMediaGallery from '@/components/product/ProductMediaGallery'
 import ProductPurchasePanel from '@/components/product/ProductPurchasePanel'
+import EmergencyProductInquiry from '@/components/product/EmergencyProductInquiry'
+import { availabilityContact } from '@/lib/availability-whatsapp'
 import RelatedProductCard from '@/components/product/RelatedProductCard'
 import { toProductDetailViewModel } from '@/components/product/product-view-model'
 import FavoriteButton from '@/components/FavoriteButton'
@@ -66,12 +68,12 @@ async function getStoredSlugFromCanonical(canonicalSlug: string) {
   return index.find(item => canonicalProductSlug(item) === canonicalSlug)?.slug || null
 }
 
-const getSiteSettings = unstable_cache(async (): Promise<Pick<SiteSettings, 'shipping_cost' | 'free_shipping_from'> | null> => {
+const getSiteSettings = unstable_cache(async (): Promise<Pick<SiteSettings, 'shipping_cost' | 'free_shipping_from' | 'whatsapp'> | null> => {
   try {
     const adminClient = createAdminClient()
     const { data } = await adminClient
       .from('site_settings')
-      .select('shipping_cost, free_shipping_from')
+      .select('shipping_cost, free_shipping_from, whatsapp')
       .limit(1)
       .maybeSingle()
 
@@ -186,6 +188,8 @@ export default async function ProductPage({ params }: ProductPageProps) {
   ])
 
   const viewModel = toProductDetailViewModel(product)
+  const emergency = process.env.NEXT_PUBLIC_CF_READONLY_PILOT === '1'
+  const officialInquiryPhone = emergency ? availabilityContact(settings?.whatsapp) : null
   const whatsappText = encodeURIComponent(`${viewModel.name} - ${formatPrice(viewModel.price)} ${SITE_URL}/produit/${viewModel.slug}`)
   const whatsappShareUrl = `https://wa.me/?text=${whatsappText}`
   const productUrl = `${SITE_URL}/produit/${viewModel.slug}`
@@ -207,7 +211,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
         url: productUrl,
         priceCurrency: 'XOF',
         price: viewModel.price,
-        availability: viewModel.stock > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+        ...(!emergency ? { availability: viewModel.stock > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock' } : {}),
         itemCondition: 'https://schema.org/NewCondition',
       },
     },
@@ -257,7 +261,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
             <Link href="/#collection" style={{ fontFamily: 'var(--font-display)', fontSize: 12, fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase' }}>
               Catalogue
             </Link>
-            <CartHeaderLink />
+            {!emergency && <CartHeaderLink />}
           </div>
         </div>
       </header>
@@ -278,7 +282,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
                 <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 'clamp(30px,6vw,58px)', fontWeight: 700, lineHeight: .98, letterSpacing: '-.03em', flex: 1 }}>
                   {viewModel.name}
                 </h1>
-                <FavoriteButton productId={viewModel.id} size={22} style={{ flexShrink: 0 }} />
+                {!emergency && <FavoriteButton productId={viewModel.id} size={22} style={{ flexShrink: 0 }} />}
               </div>
 
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
@@ -288,11 +292,11 @@ export default async function ProductPage({ params }: ProductPageProps) {
             </div>
 
             <div style={{ display: 'grid', gap: 10, padding: '16px 0', borderTop: '1px solid var(--border)', borderBottom: '1px solid var(--border)' }}>
-              <p style={{ fontFamily: 'var(--font-display)', fontSize: 11, fontWeight: 700, letterSpacing: '.12em', textTransform: 'uppercase', color: viewModel.stock > 0 ? '#4CAF50' : 'var(--red)' }}>
-                {stockLabel}
+              <p style={{ fontFamily: 'var(--font-display)', fontSize: 11, fontWeight: 700, letterSpacing: '.12em', textTransform: 'uppercase', color: emergency ? 'var(--text2)' : viewModel.stock > 0 ? '#4CAF50' : 'var(--red)' }}>
+                {emergency ? 'Disponibilité à confirmer' : stockLabel}
               </p>
               <p style={{ fontSize: 13, color: 'var(--text2)', lineHeight: 1.7 }}>
-                Stock total : {viewModel.stock}
+                {emergency ? 'Le stock sera confirmé directement par la boutique.' : `Stock total : ${viewModel.stock}`}
               </p>
             </div>
 
@@ -303,13 +307,13 @@ export default async function ProductPage({ params }: ProductPageProps) {
               </div>
             )}
 
-            <ProductPurchasePanel product={viewModel} />
+            {emergency ? <EmergencyProductInquiry product={viewModel} phone={officialInquiryPhone} /> : <ProductPurchasePanel product={viewModel} />}
 
             <div style={{ display: 'grid', gap: 10, background: 'var(--bg2)', border: '1px solid var(--border)', borderRadius: 6, padding: 16 }}>
               <p style={{ fontFamily: 'var(--font-display)', fontSize: 11, fontWeight: 700, letterSpacing: '.12em', textTransform: 'uppercase' }}>Livraison</p>
-              <p style={{ fontSize: 13, color: 'var(--text2)', lineHeight: 1.7 }}>Livraison disponible en Côte d’Ivoire.</p>
-              {settings?.shipping_cost !== undefined && <p style={{ fontSize: 12, color: 'var(--text3)', lineHeight: 1.6 }}>Frais de livraison indicatifs : {formatPrice(Number(settings.shipping_cost))}</p>}
-              {settings?.free_shipping_from !== undefined && <p style={{ fontSize: 12, color: 'var(--text3)', lineHeight: 1.6 }}>Livraison offerte dès {formatPrice(Number(settings.free_shipping_from))}.</p>}
+              <p style={{ fontSize: 13, color: 'var(--text2)', lineHeight: 1.7 }}>{emergency ? 'Frais et modalités à confirmer avec la boutique sur WhatsApp.' : 'Livraison disponible en Côte d’Ivoire.'}</p>
+              {!emergency && settings?.shipping_cost !== undefined && <p style={{ fontSize: 12, color: 'var(--text3)', lineHeight: 1.6 }}>Frais de livraison indicatifs : {formatPrice(Number(settings.shipping_cost))}</p>}
+              {!emergency && settings?.free_shipping_from !== undefined && <p style={{ fontSize: 12, color: 'var(--text3)', lineHeight: 1.6 }}>Livraison offerte dès {formatPrice(Number(settings.free_shipping_from))}.</p>}
             </div>
 
             <a

@@ -42,7 +42,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           __html: `(function(){try{var t=localStorage.getItem('bsc-theme')||'light';document.documentElement.setAttribute('data-theme',t==='dark'?'dark':'light');}catch{}})();`
         }} />
       </head>
-      <body>{process.env.NEXT_PUBLIC_CF_READONLY_PILOT === '1' && <div role="status" style={{padding:'10px 16px',background:'#171717',color:'#fff',fontSize:'13px',textAlign:'center'}}>Boutique temporairement en maintenance · Catalogue disponible · Commandes, compte et administration momentanément indisponibles</div>}{children}</body>
+      <body>{process.env.NEXT_PUBLIC_CF_READONLY_PILOT === '1' && <div role="status" style={{padding:'10px 16px',background:'#171717',color:'#fff',fontSize:'13px',textAlign:'center'}}>Boutique temporairement en maintenance · Catalogue disponible · Demandes de disponibilité sur WhatsApp · Panier, paiement, compte et administration en ligne momentanément indisponibles</div>}{children}</body>
     </html>
   )
 }

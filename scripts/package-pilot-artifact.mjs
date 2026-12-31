@@ -4,10 +4,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 import {createHash} from 'node:crypto'
 import assert from 'node:assert/strict'
-const target = 'artifacts/bagnon-emergency-catalogue'
+const target = 'artifacts/bagnon-emergency-whatsapp'
 const input = '.wrangler/pilot-dry-run'
 const cfg=JSON.parse(fs.readFileSync('wrangler.pilot.json','utf8'))
-assert.equal(cfg.name,'bagnon-street-emergency-catalogue')
+assert.equal(cfg.name,'bagnon-street-emergency-whatsapp')
 assert.equal(cfg.vars.CF_READ_ONLY_PILOT,'1')
 assert.ok(!process.env.SUPABASE_SERVICE_ROLE_KEY && !process.env.CLOUDFLARE_API_TOKEN && !process.env.CLOUDFLARE_ACCOUNT_ID)
 const url=cfg.vars.NEXT_PUBLIC_SUPABASE_URL
