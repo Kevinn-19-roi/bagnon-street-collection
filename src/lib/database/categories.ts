@@ -1,8 +1,9 @@
 import { createAdminClient } from '@/lib/supabase/admin'
+import { createPublicCatalogueClient } from '@/lib/supabase/public-catalogue'
 import type { Category, Collection } from '@/types/database'
 
 export async function getCategories(): Promise<Category[]> {
-  const adminClient = createAdminClient()
+  const adminClient = createPublicCatalogueClient()
   const { data } = await adminClient
     .from('categories')
     .select('*')
@@ -12,7 +13,7 @@ export async function getCategories(): Promise<Category[]> {
 }
 
 export async function getCollections(): Promise<Collection[]> {
-  const adminClient = createAdminClient()
+  const adminClient = createPublicCatalogueClient()
   const { data } = await adminClient
     .from('collections')
     .select('*')
