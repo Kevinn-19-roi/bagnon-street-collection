@@ -80,6 +80,8 @@ jobs:
           PY
           node scripts/cloudflare-smoke.mjs > /tmp/production-smoke.log 2>&1 || { echo 'Runtime smoke failed; logs withheld'; exit 1; }
           grep -E '^(PASS|Fresh|Synthetic)' /tmp/production-smoke.log
+          PUBLIC_RUNTIME_SMOKE=1 node scripts/cloudflare-smoke.mjs > /tmp/production-public-only-smoke.log 2>&1 || { echo 'Public-role-only runtime smoke failed; logs withheld'; exit 1; }
+          grep -E '^(PASS|Fresh|Synthetic)' /tmp/production-public-only-smoke.log
           echo 'Synthetic runtime route and access-denial checks passed; no real purchases, auth or writes.'
       - name: Package exact tested production bundle (no credentials, no DNS routes)
         run: |
