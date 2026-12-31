@@ -1,18 +1,18 @@
-name: bagnon Cloudflare full production candidate (no deployment)
+name: bagnon Cloudflare durable full candidate (no deployment)
 on:
   push:
-    branches: [jarvis/cloudflare-production-candidate]
+    branches: [jarvis/cloudflare-durable-candidate]
     paths: ['.github/workflows/cloudflare-production-candidate.yml', 'package.json', 'package-lock.json']
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: bagnon-cloudflare-production-candidate
+  group: bagnon-cloudflare-durable-candidate
   cancel-in-progress: true
 jobs:
   package:
-    if: github.ref == 'refs/heads/jarvis/cloudflare-production-candidate'
-    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/jarvis/cloudflare-durable-candidate'
+    runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
       NEXT_TELEMETRY_DISABLED: '1'
@@ -79,6 +79,7 @@ jobs:
           p.write_text(s)
           PY
           node scripts/cloudflare-smoke.mjs > /tmp/production-smoke.log 2>&1 || { echo 'Runtime smoke failed; logs withheld'; exit 1; }
+          grep -E '^(PASS|Fresh|Synthetic)' /tmp/production-smoke.log
           echo 'Synthetic runtime route and access-denial checks passed; no real purchases, auth or writes.'
       - name: Package exact tested production bundle (no credentials, no DNS routes)
         run: |
