@@ -1,0 +1,22 @@
+name: Catalogue edge-read proof only (no application route or deployment)
+on:
+  push:
+    branches: [jarvis/cloudflare-stable-routes]
+    paths: ['.github/workflows/catalogue-edge-poc.yml']
+permissions:
+  contents: read
+jobs:
+  poc:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Test exact isolated adapter with real public anonymous config (names/counts only)
+        env:
+          PUBLIC_CONFIG: ${{ secrets.CLOUDFLARE_BAGNON_CONFIG_JSON }}
+        run: node --experimental-strip-types scripts/test-catalogue-edge-poc.mjs
