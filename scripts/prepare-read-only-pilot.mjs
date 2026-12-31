@@ -20,7 +20,7 @@ for(const k of names) console.log('::add-mask::'+config[k])
 const vars={...config,CF_READ_ONLY_PILOT:'1',NEXT_PUBLIC_CF_READONLY_PILOT:'1',NEXT_PUBLIC_SITE_URL:'https://bagnon-street.com'}
 fs.appendFileSync(process.env.GITHUB_ENV,Object.entries(vars).map(([k,v])=>k+'='+v+'\n').join(''))
 const cfg=JSON.parse(fs.readFileSync('wrangler.jsonc','utf8'))
-cfg.name='bagnon-street-readonly-pilot'
+cfg.name='bagnon-street-emergency-catalogue'
 cfg.main='scripts/read-only-pilot.mjs'
 cfg.assets.run_worker_first=true
 cfg.services=[{binding:'WORKER_SELF_REFERENCE',service:cfg.name}]

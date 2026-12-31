@@ -4,10 +4,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 import {createHash} from 'node:crypto'
 import assert from 'node:assert/strict'
-const target = 'artifacts/bagnon-readonly-pilot'
+const target = 'artifacts/bagnon-emergency-catalogue'
 const input = '.wrangler/pilot-dry-run'
 const cfg=JSON.parse(fs.readFileSync('wrangler.pilot.json','utf8'))
-assert.equal(cfg.name,'bagnon-street-readonly-pilot')
+assert.equal(cfg.name,'bagnon-street-emergency-catalogue')
 assert.equal(cfg.vars.CF_READ_ONLY_PILOT,'1')
 assert.ok(!process.env.SUPABASE_SERVICE_ROLE_KEY && !process.env.CLOUDFLARE_API_TOKEN && !process.env.CLOUDFLARE_ACCOUNT_ID)
 const url=cfg.vars.NEXT_PUBLIC_SUPABASE_URL
@@ -37,7 +37,7 @@ const assets='.open-next/assets'
 for(const item of ['brand','products','_next/static']){
   fs.cpSync(path.join(assets,item),path.join(target,'assets',item),{recursive:true,errorOnExist:true})
 }
-fs.writeFileSync(path.join(target,'assets','_headers'),'/*\n  X-Robots-Tag: noindex, nofollow, noarchive\n  Cache-Control: private, no-store\n  X-Content-Type-Options: nosniff\n  X-Frame-Options: DENY\n')
+fs.writeFileSync(path.join(target,'assets','_headers'),'/*\n  Cache-Control: private, no-store\n  X-Content-Type-Options: nosniff\n  X-Frame-Options: DENY\n')
 function walk(dir){
  return fs.readdirSync(dir,{withFileTypes:true}).flatMap(f=>{
   const p=path.join(dir,f.name)

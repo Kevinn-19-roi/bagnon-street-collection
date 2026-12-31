@@ -7,9 +7,9 @@ import { Miniflare, kCurrentWorker, convertV4MiniflareOptions, Response } from '
 
 const pilot = process.env.PILOT_SMOKE === '1'
 const artifact = process.env.PILOT_ARTIFACT === '1'
-const bundle = artifact ? 'artifacts/bagnon-readonly-pilot' : pilot ? '.wrangler/pilot-dry-run' : '.wrangler/dry-run'
+const bundle = artifact ? 'artifacts/bagnon-emergency-catalogue' : pilot ? '.wrangler/pilot-dry-run' : '.wrangler/dry-run'
 const target = pilot ? new URL(process.env.NEXT_PUBLIC_SUPABASE_URL).hostname : 'example.invalid'
-const workerName=pilot ? 'bagnon-street-readonly-pilot' : 'bagnon-street-collection'
+const workerName=pilot ? 'bagnon-street-emergency-catalogue' : 'bagnon-street-collection'
 const files = fs.readdirSync(bundle)
 const entry = files.find(file => file === 'worker.js') || files.find(file => /\.(?:m?js)$/.test(file) && !file.endsWith('.map'))
 assert.ok(entry, 'Worker dry-run bundle required')
@@ -26,13 +26,13 @@ let subrequests=0
 const unexpectedRequests=[]
 const config = convertV4MiniflareOptions({
   name: workerName,
-  routes: ['bagnon-street.com/*'],
+  routes: ['bagnon-street.com/*','www.bagnon-street.com/*','preview.invalid/*'],
   modules: true,
   scriptPath: path.resolve(bundle, entry),
   compatibilityDate:'2026-12-29',
   compatibilityFlags:['nodejs_compat','global_fetch_strictly_public'],
   bindings:artifact ? {NEXT_PUBLIC_SUPABASE_URL:process.env.NEXT_PUBLIC_SUPABASE_URL,NEXT_PUBLIC_SUPABASE_ANON_KEY:process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,CF_READ_ONLY_PILOT:'1'} : pilot ? {NEXT_PUBLIC_SUPABASE_URL:process.env.NEXT_PUBLIC_SUPABASE_URL,NEXT_PUBLIC_SUPABASE_ANON_KEY:process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,CF_READ_ONLY_PILOT:'1',NEXT_PUBLIC_CF_READONLY_PILOT:'1',NEXT_PUBLIC_SITE_URL:'https://bagnon-street.com'} : {NEXT_PUBLIC_SUPABASE_URL:'https://example.invalid',NEXT_PUBLIC_SUPABASE_ANON_KEY:'synthetic-anon-key-not-real',SUPABASE_SERVICE_ROLE_KEY:'synthetic-service-key-not-real',NEXT_PUBLIC_SITE_URL:'https://bagnon-street.com'},
-  assets:{directory:artifact ? 'artifacts/bagnon-readonly-pilot/assets' : '.open-next/assets',binding:'ASSETS'},
+  assets:{directory:artifact ? 'artifacts/bagnon-emergency-catalogue/assets' : '.open-next/assets',binding:'ASSETS'},
   ...(artifact ? {} : {serviceBindings:{WORKER_SELF_REFERENCE:kCurrentWorker}}),
   outboundService: async request => {
     const url = new URL(request.url)
@@ -40,6 +40,7 @@ const config = convertV4MiniflareOptions({
       unexpectedRequests.push(request.method+' '+url.hostname+url.pathname)
       return new Response('Synthetic smoke does not allow this request',{status:403})
     }
+    if(pilot && (request.headers.get('authorization')!=='Bearer '+process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || request.headers.has('cookie'))) { unexpectedRequests.push('wrong pilot authorization'); return new Response('Wrong authorization',{status:403}) }
     subrequests++
     if (url.pathname === '/auth/v1/user') return Response.json({message:'Auth session missing'}, {status:401})
     assert.ok(url.pathname.startsWith('/rest/v1/'), `Unexpected mock pathname: ${url.pathname}`)
@@ -56,7 +57,7 @@ const config = convertV4MiniflareOptions({
 const mf = new Miniflare(config)
 try {
  const paths=pilot ? [
-  ['/',200,'Aperçu technique Cloudflare'], ['/boutique',200,'Article synthétique BSC'], ['/produit/article-synthetique',200,'Article synthétique BSC'], ['/recherche?q=article',200,'Article synthétique BSC'], ['/api/recherche?q=article',200,'Article synthétique BSC'], ['/panier',200], ['/livraison',200], ['/admin/dashboard',403], ['/connexion',403], ['/commande/test',403], ['/checkout',403], ['/sitemap.xml',403], ['/robots.txt',200,'Disallow: /'],
+  ['/',200,'Boutique temporairement en maintenance'], ['/boutique',200,'Article synthétique BSC'], ['/produit/article-synthetique',200,'Article synthétique BSC'], ['/recherche?q=article',200,'Article synthétique BSC'], ['/api/recherche?q=article',200,'Article synthétique BSC'], ['/panier',503], ['/livraison',200], ['/admin/dashboard',503], ['/connexion',503], ['/commande/test',503], ['/checkout',503], ['/sitemap.xml',200,'article-synthetique'], ['/robots.txt',200,'Allow: /'],
  ] : [
   ['/',200,'Bagnon Street'], ['/boutique',200,'Article synthétique BSC'], ['/produit/article-synthetique',200,'Article synthétique BSC'],
   ['/recherche?q=article',200,'Article synthétique BSC'], ['/api/recherche?q=article',200,'Article synthétique BSC'],
@@ -64,13 +65,14 @@ try {
   ['/admin/dashboard',307,'/admin/login'],
  ]
  for(const [url,status,marker] of paths){
-   const res=await mf.dispatchFetch('https://bagnon-street.com'+url,{redirect:'manual'})
+   const res=await mf.dispatchFetch('https://bagnon-street.com'+url,{redirect:'manual',headers:{cookie:'sb-stale-auth-token=invalid',authorization:'Bearer forged','next-action':'forged'}})
    const body=status===307 ? res.headers.get('location') : res.headers.get('content-type')?.startsWith('image/') ? '' : await res.text()
    assert.equal(res.status,status,url+' unexpected HTTP status')
    if(marker) assert.ok(String(body).includes(marker),url+' missing '+marker)
-   if(pilot) { assert.equal(res.headers.get('x-robots-tag'),'noindex, nofollow, noarchive'); assert.ok(res.headers.get('cache-control')?.includes('no-store')); assert.equal(res.headers.get('set-cookie'),null) }
+   if(pilot) { const indexed=['/','/boutique','/livraison','/sitemap.xml','/robots.txt'].includes(url)||/^\/(produit|categorie|collection)\//.test(url); assert.equal(res.headers.get('x-robots-tag'),indexed&&status===200?null:'noindex, nofollow, noarchive'); assert.ok(res.headers.get('cache-control')?.includes('no-store')); assert.equal(res.headers.get('set-cookie'),null) }
    console.log('PASS',res.status,url)
  }
+ if(pilot){const p=await mf.dispatchFetch('https://preview.invalid/boutique',{headers:{cookie:'stale=true'}});assert.equal(p.status,200);assert.equal(p.headers.get('x-robots-tag'),'noindex, nofollow, noarchive');assert.equal(p.headers.get('set-cookie'),null);const pr=await mf.dispatchFetch('https://preview.invalid/robots.txt');assert.equal(await pr.text(),'User-agent: *\nDisallow: /\n');const ps=await mf.dispatchFetch('https://preview.invalid/sitemap.xml');assert.equal(ps.status,503);const redir=await mf.dispatchFetch('https://www.bagnon-street.com/boutique',{redirect:'manual'});assert.equal(redir.status,308);assert.equal(redir.headers.get('location'),'https://bagnon-street.com/boutique');console.log('PASS preview noindex, canonical redirect and no cookie mutation');}
  // A trigger-based Miniflare V5 route directly enters the user Worker, while
  // production's assets-first router serves static files before the worker.
  // Verify the exact generated ASSETS binding without a remote request.
