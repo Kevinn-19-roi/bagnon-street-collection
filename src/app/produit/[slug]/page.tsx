@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { unstable_cache } from 'next/cache'
+import { cache } from 'react'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { formatPrice } from '@/lib/helpers/slugify'
 import { canonicalProductSlug } from '@/lib/helpers/product-url'
@@ -13,7 +14,8 @@ import FavoriteButton from '@/components/FavoriteButton'
 import CartHeaderLink from '@/components/cart/CartHeaderLink'
 import type { Product, SiteSettings } from '@/types/database'
 
-export const revalidate = 300
+// Price and stock are read from Supabase for each detail request, never shared HTML.
+export const dynamic = 'force-dynamic'
 
 const SITE_URL = 'https://bagnon-street.com'
 
@@ -35,7 +37,7 @@ type LoadedProduct = {
   canonicalSlug: string | null
 }
 
-const getProductByStoredSlug = unstable_cache(async (storedSlug: string): Promise<Product | null> => {
+const getProductByStoredSlug = cache(async (storedSlug: string): Promise<Product | null> => {
   if (!storedSlug.trim()) return null
   const adminClient = createAdminClient()
   const { data, error } = await adminClient
@@ -47,7 +49,7 @@ const getProductByStoredSlug = unstable_cache(async (storedSlug: string): Promis
 
   if (error) return null
   return data as Product | null
-}, ['product-by-stored-slug'], { revalidate: 300, tags: ['site-products'] })
+})
 
 const getProductSlugIndex = unstable_cache(async (): Promise<Array<{ slug: string; name: string | null }>> => {
   const adminClient = createAdminClient()
@@ -119,7 +121,7 @@ const getSimilarProducts = unstable_cache(async (productId: string, collectionId
   return related.slice(0, 4)
 }, ['similar-products'], { revalidate: 300, tags: ['site-products'] })
 
-async function loadProduct(slug: string): Promise<LoadedProduct> {
+const loadProduct = cache(async (slug: string): Promise<LoadedProduct> => {
   const canonicalSlug = canonicalProductSlug({ slug })
   if (!canonicalSlug) return { product: null, canonicalSlug: null }
 
@@ -135,7 +137,7 @@ async function loadProduct(slug: string): Promise<LoadedProduct> {
 
   const product = await getProductByStoredSlug(storedSlug)
   return { product, canonicalSlug: product ? canonicalProductSlug(product) : canonicalSlug }
-}
+})
 
 export async function generateMetadata({ params }: ProductPageProps): Promise<Metadata> {
   const { slug } = await params
