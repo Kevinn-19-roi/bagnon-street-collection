@@ -19,9 +19,11 @@ assert.throws(()=>createBagnonCataloguePoc({...config,NEXT_PUBLIC_SUPABASE_ANON_
 console.log("POC synthetic fresh price/stock, exact projection/pagination, no writes/cache/session/private fields verified.");
 if(process.env.PUBLIC_CONFIG){
  const real=createBagnonCataloguePoc(JSON.parse(process.env.PUBLIC_CONFIG));
+ let total=0;
  for(const suffix of ["","?page=2","?filtre=nouveautes"]){
+  if(suffix==="?page=2"&&total<=12)continue;
   const t=performance.now(),r=await real(new Request(base+suffix));assert.equal(r.status,200,suffix);
-  const v=await r.json();assert.ok(v.data.length<=12&&v.total>=v.data.length);assert.equal(r.headers.get("cache-control"),"no-store");
+  const v=await r.json();if(!suffix)total=v.total;assert.ok(v.data.length<=12&&v.total>=v.data.length);assert.equal(r.headers.get("cache-control"),"no-store");
   console.log("Real anonymous current catalogue",suffix||"first page","rows",v.data.length,"total",v.total,"wall ms",Math.round(performance.now()-t));
  }
 }
