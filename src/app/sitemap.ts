@@ -1,5 +1,5 @@
 import type { MetadataRoute } from 'next'
-import { createAdminClient } from '@/lib/supabase/admin'
+import { createPublicCatalogueClient } from '@/lib/supabase/public-catalogue'
 import { generateSlug } from '@/lib/helpers/slugify'
 
 const SITE_URL = 'https://bagnon-street.com'
@@ -30,7 +30,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   ]
 
   try {
-    const adminClient = createAdminClient()
+    const adminClient = createPublicCatalogueClient()
     const [products, categories, collections] = await Promise.all([
       adminClient
         .from('products')
