@@ -1,0 +1,125 @@
+name: bagnon Cloudflare full production candidate (no deployment)
+on:
+  push:
+    branches: [jarvis/cloudflare-production-candidate]
+    paths: ['.github/workflows/cloudflare-production-candidate.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: bagnon-cloudflare-production-candidate
+  cancel-in-progress: true
+jobs:
+  package:
+    if: github.ref == 'refs/heads/jarvis/cloudflare-production-candidate'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      WRANGLER_SEND_METRICS: 'false'
+      NODE_OPTIONS: --max-old-space-size=4096
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --no-fund --no-audit
+      - run: npm run type-check
+      - run: npm run lint
+      - run: npm test
+      - run: npm audit --omit=dev --audit-level=high
+      - name: Validate exact live public configuration (never read private credentials)
+        env:
+          PUBLIC_CONFIG: ${{ secrets.CLOUDFLARE_BAGNON_CONFIG_JSON }}
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json,os,base64,re
+          try:
+              d=json.loads(os.environ["PUBLIC_CONFIG"])
+              names=["NEXT_PUBLIC_SUPABASE_URL","NEXT_PUBLIC_SUPABASE_ANON_KEY","NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"]
+              assert set(d)==set(names)
+              assert all(isinstance(d[k],str) and d[k] and not re.search(r"[\r\n]", d[k]) for k in names)
+              assert d["NEXT_PUBLIC_SUPABASE_URL"].rstrip("/")=="https://awyhrfuygvvbwucooini.supabase.co"
+              for k in [n for n in names if n.endswith("_KEY")]:
+                  key=d[k]
+                  if key.startswith("sb_publishable_"): continue
+                  h=key.split("."); assert len(h)==3
+                  assert json.loads(base64.urlsafe_b64decode(h[1]+"="*(-len(h[1])%4))).get("role")=="anon"
+              assert all(k.startswith('NEXT_PUBLIC_') for k in d)
+              d["NEXT_PUBLIC_SITE_URL"]="https://bagnon-street.com"
+              
+              for k,v in d.items(): print("::add-mask::"+v)
+              with open(os.environ["GITHUB_ENV"],"a") as f:
+                  for k,v in d.items(): f.write(k+"="+v+"\n")
+              print("Exact public configuration validated, no values emitted.")
+          except Exception:
+              raise SystemExit("Public config missing, mismatched, or unsafe")
+          PY
+      - name: Build actual non-pilot application, runtime secrets deliberately absent
+        env:
+          SUPABASE_SERVICE_ROLE_KEY: runtime-only-placeholder-not-a-secret-987654
+        run: |
+          npm run build:cloudflare > /tmp/production-build.log 2>&1 || { echo 'Production build failed; logs withheld to avoid exposure'; exit 1; }
+      - name: Validate actual packaged Worker (no deployment)
+        run: |
+          npx wrangler deploy --dry-run --outdir .wrangler/dry-run > /tmp/production-dry-run.log 2>&1 || { echo 'Worker packaging failed; logs withheld'; exit 1; }
+      - name: Run existing route and authorization synthetic smoke against live-config build, all network mocked
+        run: |
+          python - <<'PY'
+          import pathlib
+          p=pathlib.Path("scripts/cloudflare-smoke.mjs")
+          s=p.read_text()
+          s=s.replace(": 'example.invalid'",": new URL(process.env.NEXT_PUBLIC_SUPABASE_URL).hostname")
+          s=s.replace("NEXT_PUBLIC_SUPABASE_URL:'https://example.invalid'","NEXT_PUBLIC_SUPABASE_URL:process.env.NEXT_PUBLIC_SUPABASE_URL")
+          s=s.replace("NEXT_PUBLIC_SUPABASE_ANON_KEY:'synthetic-anon-key-not-real'","NEXT_PUBLIC_SUPABASE_ANON_KEY:process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY")
+          p.write_text(s)
+          PY
+          node scripts/cloudflare-smoke.mjs > /tmp/production-smoke.log 2>&1 || { echo 'Runtime smoke failed; logs withheld'; exit 1; }
+          echo 'Synthetic runtime route and access-denial checks passed; no real purchases, auth or writes.'
+      - name: Package exact tested production bundle (no credentials, no DNS routes)
+        run: |
+          python - <<'PY'
+          import pathlib,shutil,json,hashlib,re,os,base64
+          target=pathlib.Path('artifacts/bagnon-production-candidate')
+          target.mkdir(parents=True,exist_ok=True)
+          source=pathlib.Path('.wrangler/dry-run/worker.js')
+          assert source.is_file()
+          worker=re.sub(rb'\n//# sourceMappingURL=[^\n]+\s*$',b'\n',source.read_bytes())
+          (target/'worker.js').write_bytes(worker)
+          shutil.copytree('.open-next/assets',target/'assets',ignore=shutil.ignore_patterns('*.map','.DS_Store'))
+          vars={k:os.environ[k] for k in ["NEXT_PUBLIC_SITE_URL","NEXT_PUBLIC_SUPABASE_URL","NEXT_PUBLIC_SUPABASE_ANON_KEY","NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"]}
+          cfg={"name":"bagnon-street-collection","main":"worker.js","compatibility_date":"2026-12-29","compatibility_flags":["nodejs_compat","global_fetch_strictly_public"],"assets":{"directory":"assets","binding":"ASSETS"},"services":[{"binding":"WORKER_SELF_REFERENCE","service":"bagnon-street-collection"}],"no_bundle":True,"find_additional_modules":False,"workers_dev":False,"preview_urls":False,"vars":vars}
+          
+          (target/'wrangler.json').write_text(json.dumps(cfg,indent=2)+'\n')
+          files=[]
+          for f in sorted(target.rglob("*")):
+              assert not f.is_symlink()
+              if not f.is_file(): continue
+              assert not re.search(r'(^|/)(\.env[^/]*|\.git|\.dev\.vars)($|/)|\.(?:pem|p12|key|map)$',str(f))
+              data=f.read_bytes()
+              assert b"runtime-only-placeholder-not-a-secret-" not in data,"runtime placeholder leaked into build"
+              if f.suffix in (".js",".mjs",".json",".css",".html",".txt",".svg") or f.name=="_headers":
+                  assert not re.search(rb"sb_secret_[a-zA-Z0-9_-]{20,}",data),"secret key detected"
+                  for claims in re.findall(rb"eyJ[a-zA-Z0-9_-]+\.([a-zA-Z0-9_-]+)\.[a-zA-Z0-9_-]{20,}",data):
+                      try: decoded=json.loads(base64.urlsafe_b64decode(claims+b"="*(-len(claims)%4)))
+                      except Exception: continue
+                      assert decoded.get("role")!="service_role","service JWT detected"
+              files.append(hashlib.sha256(data).hexdigest()+"  "+str(f.relative_to(target)))
+          (target/'SHA256SUMS').write_text("\n".join(files)+"\n")
+          print(f"Packaged {len(files)} files; runtime credentials and DNS routes absent.")
+          PY
+      - name: Dry-run exact portable candidate
+        run: |
+          npx wrangler deploy --config artifacts/bagnon-production-candidate/wrangler.json --dry-run --no-bundle --outdir /tmp/portable-package > /tmp/portable-dryrun.log 2>&1 || { echo 'Portable packaging failed; logs withheld'; exit 1; }
+          cd artifacts/bagnon-production-candidate
+          sha256sum --quiet -c SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bagnon-production-candidate-${{ github.sha }}
+          path: artifacts/bagnon-production-candidate/
+          retention-days: 3
+          if-no-files-found: error
