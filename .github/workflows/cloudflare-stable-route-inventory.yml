@@ -22,6 +22,6 @@ jobs:
             if not p.is_file() or p.name not in ("page.tsx","route.ts","robots.ts","manifest.ts","sitemap.ts"): continue
             src=p.read_text()
             imports=re.findall(r'^import .*? from [\'"]([^\'"]+)[\'"]',src,re.M)
-            dynamic=bool(re.search(r'force-dynamic|searchParams|cookies\\(|headers\\(|readShop|readSettings|createAdminClient|createClient|getProducts|getDeliverySettings|requireAdmin',src))
+            dynamic=any(x in src for x in ("force-dynamic","searchParams","cookies(","headers(","readShop","readSettings","createAdminClient","createClient","getProducts","getDeliverySettings","requireAdmin"))
             print(p.relative_to(root), "dynamic-indicators" if dynamic else "review-static", "imports:" + "|".join(imports))
           PY
