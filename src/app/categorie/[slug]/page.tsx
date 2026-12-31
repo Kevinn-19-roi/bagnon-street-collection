@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
-import { createAdminClient } from '@/lib/supabase/admin'
+import { createPublicCatalogueClient } from '@/lib/supabase/public-catalogue'
 import { getProducts } from '@/lib/database/products'
 import PublicProductListing from '@/components/product/PublicProductListing'
 import type { Category } from '@/types/database'
@@ -14,7 +14,7 @@ type CategoryPageProps = {
 
 async function getCategory(slug: string): Promise<Category | null> {
   const normalizedSlug = slug === 'bas' ? 'pantalons' : slug
-  const adminClient = createAdminClient()
+  const adminClient = createPublicCatalogueClient()
   const { data } = await adminClient
     .from('categories')
     .select('*')
